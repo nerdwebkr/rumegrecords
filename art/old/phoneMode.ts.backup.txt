@@ -1,0 +1,6 @@
+// ★ 폰 세로에서 라운지·바를 어떻게 보여 줄지 (컴퓨터·눕힌 폰은 늘 그대로)
+//   "page"  = 원래 그림 그대로 한 화면에 한 장면, 아래로 내리면 바 · 위로 올리면 라운지 (2026-11-25 밤 사장님)
+//   "stack" = 세로 화면에 맞게 물건을 다시 놓은 것 (자리 = phone.ts, 2026-11-25 낮에 잠깐 배포)
+//   "pan"   = 예전처럼 그림을 크게 두고 옆으로 밀어서 봄
+// (누르면 확대되던 "look" 은 뺌 — 코드는 art/old/useLook.ts.backup.txt · page.look.tsx.backup.txt · main.look.module.css.backup.txt)
+export const PHONE_MODE: "page" | "stack" | "pan" = "page";

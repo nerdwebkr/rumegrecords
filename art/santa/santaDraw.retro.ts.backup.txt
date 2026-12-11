@@ -1,0 +1,236 @@
+// ── 산타에게 꽃을: 그림 (규칙은 santaMaze.ts) ── 2026-11-26 사장님 "고전 게임처럼 레트로하게"
+// 오락실 게임 느낌: 검은 화면 + 픽셀 그림. 작은 캔버스(미로 = 한 칸 16점)에 그린 뒤 점이 보이게 크게 늘림(blit)
+// 팩맨과 다르게: 벽 = 초록 덤불 블록, 줍는 것 = 픽셀 꽃, 말 = 손님·직원 얼굴을 픽셀로 바꾼 캐릭터 (팩맨의 파란 벽·노란 점·유령은 안 씀)
+// 손님 셀카·직원 사진 → 32×32 픽셀 캐릭터(pixelate) · 미로(drawMaze) · 꽃다발 장면(handover, 선 그림을 작게 그려 픽셀로)
+// (그 전 = 베이지 먹선 미로 santaDraw.inkmaze · 짝 맞추기 santaDraw.cards · 깜빡 · 가두기 · 새총 · 달리기, art/santa/*.backup.txt)
+import { PAGE2 } from "@/app/main/objs";
+import { COLS, EXIT, MAP, NEED, ROWS, at, type Game } from "./santaMaze";
+
+// 색 (크리스마스 장식 색을 밤 화면에 맞게 조금 밝게)
+const K = "#0e0c0b", CREAM = "#f3ead8", RED = "#c8463c", GOLD = "#e8b64c", PINK = "#e99aa8", BUTTER = "#fff0b8";
+const LEAF = "#2f6b3e", LEAF_L = "#57a063", LEAF_D = "#1b4126";
+export const STAFF_COLORS = [RED, GOLD, LEAF_L, PINK]; // 1~4호기 테두리 색
+const CELL = 16;                                       // 미로 한 칸 = 16점
+type P = [number, number];
+
+// ── 1~4호기 사진 ── 사장님이 주면 public/images/santa/ 에 넣고 여기에 적기 (정사각형 가까이, 얼굴이 가운데)
+// 비어 있으면 바 그림의 직원 얼굴을 대신 씀
+export const STAFF_PHOTOS: string[] = [];
+const STAFF_ART = PAGE2.find((o) => o.id === "staff")!;
+const STAFF_FACE = [778, 670, 200, 200];  // 바 그림(2016×1472)에서 직원 얼굴 자리
+
+// ── 픽셀 캐릭터 만들기 ── 원본의 (sx, sy, sw, sh) 를 n×n 점으로 줄이고 색을 줄여 옛날 게임 그림처럼
+// into = 이미 있는 캔버스에 다시 그리기(카메라 미리 보기), mirror = 거울처럼(셀카)
+export function pixelate(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, n = 32, into?: HTMLCanvasElement, mirror = false) {
+  const cv = into ?? document.createElement("canvas");
+  if (cv.width !== n) { cv.width = n; cv.height = n; }
+  const c = cv.getContext("2d", { willReadFrequently: true })!;
+  c.save();
+  if (mirror) { c.translate(n, 0); c.scale(-1, 1); }
+  c.imageSmoothingEnabled = true; c.drawImage(src, sx, sy, sw, sh, 0, 0, n, n);
+  c.restore();
+  const img = c.getImageData(0, 0, n, n), d = img.data;
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) {
+    const v = Math.min(255, Math.max(0, (d[i + j] - 128) * 1.2 + 134)); // 대비 조금 올리고
+    d[i + j] = Math.round(v / 51) * 51;                                     // 색을 6단계로
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+// 1~4호기 캐릭터: 사진(있으면) 또는 바 그림 직원 얼굴. 받는 대로 채워짐
+export function staffTokens() {
+  const out: (HTMLCanvasElement | null)[] = [null, null, null, null];
+  if (STAFF_PHOTOS.filter(Boolean).length < 4) { // 바 그림 직원 얼굴: 그림 좌표 → 파일 좌표
+    const [x, y, w, h] = STAFF_ART.pos, box = [(x * 2016) / 100, (y * 1472) / 100, (w * 2016) / 100, (h * 1472) / 100];
+    const im = new Image();
+    im.onload = () => { const kx = im.naturalWidth / box[2], ky = im.naturalHeight / box[3]; const cv = pixelate(im, (STAFF_FACE[0] - box[0]) * kx, (STAFF_FACE[1] - box[1]) * ky, STAFF_FACE[2] * kx, STAFF_FACE[3] * ky); for (let k = 0; k < 4; k++) if (!STAFF_PHOTOS[k]) out[k] = cv; };
+    im.src = `/images/page2/${STAFF_ART.img}`;
+  }
+  STAFF_PHOTOS.forEach((src, i) => {
+    if (!src) return;
+    const im = new Image();
+    im.onload = () => { const s = Math.min(im.naturalWidth, im.naturalHeight); out[i] = pixelate(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s); };
+    im.src = src;
+  });
+  return out;
+}
+
+// 작은 그림(lo)을 화면 캔버스 가운데에 점이 보이게 크게. 돌려주는 것 = 화면(CSS px)에서의 자리·배율
+function blit(main: CanvasRenderingContext2D, lo: HTMLCanvasElement) {
+  const W = main.canvas.width, H = main.canvas.height, dpr = W / (main.canvas.clientWidth || W);
+  let s = Math.min(W / lo.width, H / lo.height);
+  s = s >= 3 ? Math.floor(s) : s >= 2 ? Math.floor(s * 2) / 2 : s; // 되도록 정수 배 (점 크기가 고르게)
+  const x = Math.round((W - lo.width * s) / 2), y = Math.round((H - lo.height * s) / 2);
+  main.setTransform(1, 0, 0, 1, 0, 0);
+  main.fillStyle = K; main.fillRect(0, 0, W, H);
+  main.imageSmoothingEnabled = false;
+  main.drawImage(lo, x, y, lo.width * s, lo.height * s);
+  return { x: x / dpr, y: y / dpr, s: s / dpr };
+}
+
+// 숫자 1~4 (3×5 점)
+const DIGIT: Record<number, string> = { 1: "010110010010111", 2: "110001010100111", 3: "110001010001110", 4: "101101111001001" };
+
+export function makeDrawer(main: CanvasRenderingContext2D) {
+  // ── 미로 ── 바탕(벽)은 한 번만 그려 두고, 매 장면 꽃·문·캐릭터만 얹음
+  const lo = document.createElement("canvas"); lo.width = COLS * CELL; lo.height = ROWS * CELL;
+  const c = lo.getContext("2d")!;
+  let base: HTMLCanvasElement | null = null;
+  const px = (x: number, y: number, w: number, h: number, color: string) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), w, h); };
+
+  // 덤불 벽: 칸마다 초록 블록, 바깥쪽 가장자리만 밝게(위·왼쪽)/어둡게(아래·오른쪽), 잎 점 몇 개
+  function drawBase() {
+    base = document.createElement("canvas"); base.width = lo.width; base.height = lo.height;
+    const b = base.getContext("2d")!, wall = (x: number, y: number) => MAP[y]?.[x] === "#";
+    b.fillStyle = K; b.fillRect(0, 0, base.width, base.height);
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) {
+      if (!wall(q, r)) continue;
+      const x = q * CELL, y = r * CELL, up = !wall(q, r - 1), dn = !wall(q, r + 1), lf = !wall(q - 1, r), rt = !wall(q + 1, r);
+      const x0 = x + (lf ? 2 : 0), y0 = y + (up ? 2 : 0), x1 = x + CELL - (rt ? 2 : 0), y1 = y + CELL - (dn ? 2 : 0);
+      b.fillStyle = LEAF; b.fillRect(x0, y0, x1 - x0, y1 - y0);
+      b.fillStyle = LEAF_L; if (up) b.fillRect(x0, y0, x1 - x0, 2); if (lf) b.fillRect(x0, y0, 2, y1 - y0);
+      b.fillStyle = LEAF_D; if (dn) b.fillRect(x0, y1 - 2, x1 - x0, 2); if (rt) b.fillRect(x1 - 2, y0, 2, y1 - y0);
+      b.fillStyle = K; // 모서리를 깎아 둥글게
+      if (up && lf) b.fillRect(x0, y0, 2, 2); if (up && rt) b.fillRect(x1 - 2, y0, 2, 2); if (dn && lf) b.fillRect(x0, y1 - 2, 2, 2); if (dn && rt) b.fillRect(x1 - 2, y1 - 2, 2, 2);
+      for (let i = 0; i < 3; i++) { b.fillStyle = rnd() < 0.5 ? LEAF_L : LEAF_D; b.fillRect(x0 + 2 + Math.floor(rnd() * (x1 - x0 - 5)), y0 + 2 + Math.floor(rnd() * (y1 - y0 - 5)), 2, 2); }
+    }
+  }
+  // 픽셀 꽃 (칸 가운데, 6×6 동그란 꽃 + 잎 한 장). n = 꽃잎 색. 줄기를 길게 그리면 작은 십자가처럼 보여서 둥글게
+  function flower(cx: number, cy: number, n: number) {
+    const petal = [RED, PINK, BUTTER][n % 3];
+    px(cx - 1, cy - 3, 2, 1, petal); px(cx - 2, cy - 2, 4, 1, petal); px(cx - 3, cy - 1, 6, 2, petal); px(cx - 2, cy + 1, 4, 1, petal); px(cx - 1, cy + 2, 2, 1, petal); // 꽃잎
+    px(cx - 1, cy - 1, 2, 2, GOLD);                                                          // 가운데
+    px(cx + 2, cy + 2, 2, 1, LEAF_L); px(cx + 3, cy + 1, 1, 1, LEAF_L);                       // 잎
+  }
+  // 캐릭터: 14×14 얼굴 + 1점 테두리 (num = 직원 번호, 왼쪽 위에 작게)
+  function token(face: HTMLCanvasElement | null, x: number, y: number, edge: string, num?: number) {
+    const l = Math.round(x * CELL) - 8, t = Math.round(y * CELL) - 8;
+    px(l + 1, t, 14, 16, edge); px(l, t + 1, 16, 14, edge);                                   // 테두리 (모서리 깎음)
+    if (face) { c.imageSmoothingEnabled = true; c.drawImage(face, l + 1, t + 1, 14, 14); } else px(l + 1, t + 1, 14, 14, "#3a332c");
+    if (num) { px(l - 2, t - 3, 5, 7, K); for (let i = 0; i < 15; i++) if (DIGIT[num][i] === "1") px(l - 1 + (i % 3), t - 2 + Math.floor(i / 3), 1, 1, edge); }
+  }
+  function drawMaze(g: Game, me: HTMLCanvasElement | null, staff: (HTMLCanvasElement | null)[]) {
+    if (!base) drawBase();
+    c.drawImage(base!, 0, 0);
+    const blink = Math.floor(g.t * 3) % 2 === 0;
+    // 문(퇴로): 닫힘 = 금색 창살, 열림 = 비어 있고 버터색 화살표가 깜빡
+    const dx = EXIT.c * CELL, dy = EXIT.r * CELL;
+    if (g.held >= NEED) { if (blink) { px(dx + 7, dy + 2, 2, 6, BUTTER); px(dx + 5, dy + 6, 6, 2, BUTTER); px(dx + 6, dy + 8, 4, 2, BUTTER); px(dx + 7, dy + 10, 2, 2, BUTTER); } }
+    else { px(dx, dy + 2, CELL, 2, GOLD); for (let i = 1; i < CELL; i += 3) px(dx + i, dy + 2, 1, 10, GOLD); px(dx, dy + 11, CELL, 2, GOLD); }
+    // 꽃 (살짝 위아래로, 방금 떨어진 꽃은 깜빡)
+    for (const k of g.flowers) {
+      const [q, r] = k.split(",").map(Number), d = g.drop.find((f) => f.c === q && f.r === r);
+      if (d && Math.floor(d.t * 12) % 2) continue;
+      flower(q * CELL + 8, r * CELL + 8 + (Math.floor(g.t * 2 + q + r) % 2), (q * 7 + r * 3) % 3);
+    }
+    g.staff.forEach((s, i) => { const p = at(s); token(staff[i], p.x, p.y, STAFF_COLORS[i], i + 1); });
+    const p = at(g.me);
+    if (!(g.safe > 0 && Math.floor(g.safe * 8) % 2)) token(me, p.x, p.y, CREAM);
+    blit(main, lo);
+  }
+
+  // ── 꽃다발 장면 ── 무대 600×640 를 1/4 크기(150×160)에 그리고 픽셀로 늘림. 밤 화면이라 선 = 크림색
+  const sl = document.createElement("canvas"); sl.width = 150; sl.height = 160;
+  const ctx = sl.getContext("2d")!;
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const start = (id: number) => { seed = id * 7919 + 13; }; // 그림마다 정해진 떨림
+  const INK = CREAM;
+  const path = (pts: P[], j: number, close = false) => {
+    const q = pts.map(([x, y]) => [x + rnd() * j, y + rnd() * j] as P);
+    ctx.beginPath();
+    if (close) {
+      const m = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = m(q[q.length - 1], q[0]);
+      ctx.moveTo(...s);
+      q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
+      ctx.closePath();
+    } else {
+      ctx.moveTo(...q[0]);
+      for (let i = 1; i < q.length - 1; i++) ctx.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
+      ctx.lineTo(...q[q.length - 1]);
+    }
+  };
+  const line = (pts: P[], w = 2.6, col = INK, j = 1) => { path(pts, j); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); };
+  const blob = (pts: P[], fill: string, w = 2.6) => { path(pts, 0.8, true); ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = INK; ctx.stroke(); } };
+  const poly = (pts: P[], fill: string, w = 2.6) => {
+    ctx.beginPath(); pts.forEach(([x, y], i) => { const a = x + rnd(), b = y + rnd(); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = INK; ctx.stroke(); }
+  };
+  const round = (x: number, y: number, rx: number, ry: number, fill: string, w = 2.6) => blob(Array.from({ length: 9 }, (_, i) => [x + Math.cos((i / 9) * 6.283) * rx * 1.06, y + Math.sin((i / 9) * 6.283) * ry * 1.06] as P), fill, w);
+  const dot = (x: number, y: number, r: number, col: string) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = col; ctx.fill(); };
+  const place = (x: number, y: number, fn: () => void, rot = 0, s = 1) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); fn(); ctx.restore(); };
+  const glow = (x: number, y: number, rx: number, ry: number, a: number) => { // 버터색 빛 (밤 화면이라 더하기)
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(x, y); ctx.scale(rx, ry);
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(255, 222, 120, ${0.55 * a})`); gr.addColorStop(0.5, `rgba(255, 210, 110, ${0.25 * a})`); gr.addColorStop(1, "rgba(255, 200, 100, 0)");
+    ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+  };
+  // 산타 모자 (아래 가운데 = 0,0)
+  function hat() { start(11); blob([[-58, -6], [-50, -40], [-28, -78], [10, -98], [52, -84], [74, -52], [60, -44], [44, -50], [54, -20], [58, -6]], RED, 8); round(76, -42, 15, 15, CREAM, 7); blob([[-66, -14], [0, -22], [66, -14], [68, 10], [0, 6], [-68, 10]], CREAM, 8); }
+  // 산타 얼굴 (가운데 x = 0, 모자 끝 y ≈ 705 ~ 수염 끝 y ≈ 1074). smile = 입꼬리 0~1
+  function head(smile: number) {
+    start(40);
+    blob([[-72, 860], [-66, 920], [-40, 960], [0, 972], [40, 960], [66, 920], [72, 860], [40, 830], [-40, 830]], "#e2b48f", 9);       // 얼굴
+    blob([[-80, 884], [-92, 950], [-70, 1012], [-28, 1050], [0, 1074], [30, 1048], [72, 1010], [92, 948], [80, 884], [52, 922], [20, 912], [0, 922], [-20, 912], [-52, 922]], CREAM, 9); // 수염
+    for (const s of [-1, 1]) { line([[s * 46, 876], [s * 30, 886], [s * 14, 876]], 10, K); line([[s * 50, 850], [s * 32, 842], [s * 14, 850]], 9, K); } // 감은 눈 · 눈썹
+    line([[-20, 938], [0, 946 + smile * 8], [20, 938]], 8, K);                                                                          // 입
+    place(0, 832, hat, 0, 1.3);
+  }
+  // 작은 선물 상자 (아래 가운데 = 0,0). bow = 리본 1 묶임 ~ 0 풀림, lid = 뚜껑 0 닫힘 ~ 1 열림
+  function box(bow: number, lid: number) {
+    start(41);
+    if (lid) poly([[-74, -104], [74, -104], [60, -120], [-60, -120]], BUTTER, 7);
+    poly([[-76, 0], [76, 0], [74, -104], [-74, -104]], RED, 9);
+    line([[-9, -2], [-9, -102]], 8, GOLD); line([[9, -2], [9, -102]], 8, GOLD);
+    place(-84, -104, () => {
+      poly([[0, 0], [168, 0], [168, -32], [0, -32]], RED, 9);
+      line([[75, -1], [75, -31]], 8, GOLD); line([[93, -1], [93, -31]], 8, GOLD);
+      if (bow > 0.04) for (const s of [-1, 1]) line([[84, -32], [84 + s * 34 * bow, -32 - 44 * bow], [84 + s * 56 * bow, -32 - 14 * bow], [84, -32]], 9, GOLD);
+      if (bow < 1) for (const s of [-1, 1]) line([[84, -32], [84 + s * 30 * (1 - bow), -36], [84 + s * 54 * (1 - bow), -32 + 16 * (1 - bow)]], 8, GOLD);
+    }, -lid * 0.72);
+  }
+  // 꽃다발 (손잡이 = 0,0, 위로 핌)
+  function bouquet() {
+    start(50);
+    for (const [x, y] of [[-30, -78], [28, -82], [0, -100], [-12, -64], [16, -60]]) line([[0, 0], [x * 0.5, y * 0.5], [x, y]], 6, LEAF_L);
+    blob([[-14, 6], [14, 6], [44, -60], [0, -46], [-44, -60]], "#e6d6b5", 5);
+    line([[-12, -12], [12, -12]], 8, RED);
+    ([[-34, -82, RED], [32, -86, PINK], [0, -106, BUTTER], [-14, -70, PINK], [18, -66, RED]] as const).forEach(([x, y, col]) => { dot(x, y, 16, col); dot(x, y, 6, GOLD); });
+  }
+
+  // 0~1.6 손님이 걸어 들어옴 → 2.0~2.8 꽃다발을 산타에게 → 2.8 산타가 웃음 → 3.4~4.1 산타가 상자를 바닥에 내려놓음 → 4.3 리본이 풀림 → 5.0 뚜껑이 열리고 빛 (쿠폰은 SantaGame.tsx 가 상자에서 올림)
+  // 돌려주는 것 = 상자 자리 (화면 CSS px, 캔버스 왼쪽 위 기준)
+  const ease = (a: number, b: number, t: number) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const mix = (a: number, b: number, u: number) => a + (b - a) * u;
+  const SX = 462, BX = 312; // 산타 · 상자 자리 (손님은 cx)
+  function handover(t: number, me: HTMLCanvasElement | null) {
+    ctx.setTransform(0.25, 0, 0, 0.25, 0, 0); ctx.lineCap = ctx.lineJoin = "round";
+    ctx.fillStyle = K; ctx.fillRect(0, 0, 600, 640);
+    const walk = ease(0, 1.6, t), cx = Math.round(mix(-110, 165, walk) / 8) * 8, bob = walk < 1 ? Math.round(Math.abs(Math.sin(t * 7))) * -8 : 0; // 걸음도 칸칸이
+    const give = ease(2.0, 2.8, t), smile = ease(2.8, 3.3, t), down = ease(3.4, 4.1, t), bow = 1 - ease(4.3, 4.9, t), lid = ease(5.0, 5.7, t), light = ease(5.1, 6.2, t);
+    for (let x = 16; x < 600; x += 24) { ctx.fillStyle = "#5a5046"; ctx.fillRect(x, 560, 12, 6); } // 바닥 (점선)
+    if (light) glow(BX, 470, 230, 200, light);
+    place(SX, 0, () => { // 산타: 빨간 외투 + 금색 버클
+      start(61);
+      blob([[-96, 560], [-86, 440], [-70, 372], [0, 352], [70, 372], [86, 440], [96, 560]], RED, 6);
+      line([[0, 380], [0, 556]], 6, CREAM); line([[-90, 470], [90, 470]], 14, K); line([[-14, 470], [14, 470]], 10, GOLD);
+      place(0, -238, () => head(smile), 0, 0.575);
+    });
+    const hx = SX - 80, hy = 440;
+    start(62); line([[SX - 62, 390], [hx - 6, hy - 10], [hx, hy]], 10, RED); // 꽃다발 받는 팔
+    place(cx, bob, () => { // 손님: 픽셀 캐릭터 얼굴(네모 테두리) + 몸
+      start(63);
+      blob([[-70, 560], [-62, 450], [-48, 396], [0, 384], [48, 396], [62, 450], [70, 560]], "#3d5a7a", 6);
+      line([[40, 400], [70 + give * 40, 430 - give * 10]], 10, "#3d5a7a");
+      ctx.fillStyle = CREAM; ctx.fillRect(-64, 256, 128, 128);
+      if (me) { ctx.imageSmoothingEnabled = false; ctx.drawImage(me, -56, 264, 112, 112); } else { ctx.fillStyle = "#3a332c"; ctx.fillRect(-56, 264, 112, 112); }
+    });
+    const fx = mix(cx + 78, hx - 4, give), fy = mix(432 + bob, hy - 6, give) - Math.sin(give * Math.PI) * 40;
+    place(fx, fy, bouquet, mix(0.15, -0.2, give), 0.9);
+    if (down) place(mix(SX - 20, BX, down), mix(470, 560, down), () => box(bow, lid), 0, mix(0.4, 0.68, down));
+    const r = blit(main, sl);
+    return { x: r.x + (BX / 4) * r.s, y: r.y + (490 / 4) * r.s };
+  }
+
+  return { drawMaze, handover };
+}

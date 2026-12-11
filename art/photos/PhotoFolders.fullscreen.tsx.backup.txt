@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { push, travel, usePop } from "@/lib/nav";
+import NavButtons from "./NavButtons";
+import shared from "./PhotoBooth.module.css";
+import styles from "./PhotoFolders.module.css";
+
+// ── 루멕 사진첩 = 컴퓨터 바탕화면 (라운지 큰 액자 누르면 열림, 2026-11-10) ──
+// 사장님 아이디어: 바탕화면처럼 노란 폴더들이 있고, 폴더 누르면 탐색기 창처럼 사진 썸네일 + 파일 이름(1.jpg …)
+// 사진 누르면 크게 보기 (← → 로 같은 폴더 안 다음 사진)
+// 사진 파일 = public/images/photos/폴더번호/1.webp … (만드는 법 art/photos/make.js, 폴더 나누기는 Claude가 임의로)
+// 그 전: 해님 → 액자 벽 → 사진 콜라주(components 에서 뺌, art/album/PhotoCollage*.backup.txt)
+
+// 폴더 목록: 이름 · 사진 폴더 번호 · 사진마다 [가로, 세로] (art/photos/make.js 출력값)
+const FOLDERS: { name: string; dir: string; photos: [number, number][] }[] = [
+  { name: "visitors", dir: "2", // 2026-12-04 사장님 (그 전 "손님들"), 같은 날 "visitors 를 맨 위로" — 순서 = 바탕화면 위에서부터
+    photos: [[1000, 750], [750, 1000], [750, 1000]] },
+  { name: "film", dir: "1", // 2026-12-04 사장님 (그 전 "#필름(1)_루멕 [98.6.4]")
+    photos: [[1000, 663], [1000, 663]] },
+  { name: "루멕 식구들", dir: "3", photos: [[1000, 950], [750, 1000]] },
+  { name: "뻐꾸기", dir: "4", // 2026-12-04 사장님 (그 전 "이상한 사진")
+    photos: [[750, 1000], [750, 1000], [960, 720]] },
+];
+
+const src = (dir: string, i: number) => `/images/photos/${dir}/${i + 1}.webp`;
+
+// 노란 폴더 아이콘 (윈도우 폴더 느낌으로 Claude가 그림): 뒤 판(진한 노랑, 탭) · 안에 흰 종이 · 앞 판(밝은 노랑)
+function FolderIcon() {
+  return (
+    <svg viewBox="0 0 64 52" className={styles.icon} aria-hidden="true">
+      <defs>
+        <linearGradient id="pfFront" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe48a" />
+          <stop offset="1" stopColor="#ffc83d" />
+        </linearGradient>
+      </defs>
+      <path d="M2 7a3 3 0 0 1 3-3h17.5l5 5H59a3 3 0 0 1 3 3v33a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#e9a91c" />
+      <rect x="6" y="11" width="52" height="30" rx="1.5" fill="#fff" />
+      <path d="M2 16a3 3 0 0 1 3-3h54a3 3 0 0 1 3 3v29a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="url(#pfFront)" />
+    </svg>
+  );
+}
+
+export default function PhotoFolders({ onClose }: { onClose: () => void }) {
+  const [open, setOpen] = useState<number | null>(() => kept("folderOpen") ?? null);  // 열린 폴더 번호 (FOLDERS 순서)
+  const [zoom, setZoom] = useState<number | null>(() => kept("folderZoom") ?? null);  // 크게 보는 사진 순서 (열린 폴더 안)
+
+  // 폴더·크게 보기 = 뒤로가기 기록 한 칸씩 (lib/nav.ts)
+  function openFolder(k: number) {
+    if (push({ folderOpen: k, folderZoom: undefined })) setOpen(k);
+  }
+  function closeFolder() {
+    setOpen(null); setZoom(null);
+    if (history.state?.folderOpen !== undefined) travel(-1);
+  }
+  function openZoom(i: number) {
+    if (push({ folderZoom: i })) setZoom(i);
+  }
+  function closeZoom() {
+    setZoom(null);
+    if (history.state?.folderZoom !== undefined) travel(-1);
+  }
+  // 크게 보기에서 이전·다음 사진 = 새 칸은 안 쌓고 지금 칸에만 적음
+  function turnZoom(i: number) { setZoom(i); keep({ folderZoom: i }); }
+  usePop(() => { setOpen(history.state?.folderOpen ?? null); setZoom(history.state?.folderZoom ?? null); });
+
+  const folder = open === null ? null : FOLDERS[open];
+  const count = folder ? folder.photos.length : 0;
+
+  // 키보드: Esc = 크게 보기 닫기 → 창 닫기, ← → = 크게 보기에서 이전·다음 사진
+  useEffect(() => {
+    if (open === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { if (zoom !== null) closeZoom(); else closeFolder(); }
+      if (zoom !== null && e.key === "ArrowRight") turnZoom((zoom + 1) % count);
+      if (zoom !== null && e.key === "ArrowLeft") turnZoom((zoom - 1 + count) % count);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, zoom, count]);
+
+  return (
+    <div className={styles.room}>
+      <NavButtons className={shared.back} onExit={onClose} />
+
+      {/* 바탕화면: 폴더들이 왼쪽 위부터 세로로 줄지어 (윈도우 바탕화면처럼) */}
+      <div className={styles.desktop}>
+        {FOLDERS.map((f, k) => (
+          <button key={f.dir} type="button" className={styles.folder} onClick={() => openFolder(k)}>
+            <FolderIcon />
+            <span className={styles.label}>{f.name}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* 폴더 창 (탐색기처럼): 제목 줄 · 주소 줄 · 사진 썸네일 + 파일 이름 */}
+      {folder && (
+        <div className={styles.winBg} onClick={closeFolder}>
+          <section className={styles.win} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={folder.name}>
+            <header className={styles.titleBar}>
+              <span className={styles.tab}>
+                <svg viewBox="0 0 64 52" className={styles.tabIcon} aria-hidden="true">
+                  <path d="M2 7a3 3 0 0 1 3-3h17.5l5 5H59a3 3 0 0 1 3 3v33a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#e9a91c" />
+                  <path d="M2 16a3 3 0 0 1 3-3h54a3 3 0 0 1 3 3v29a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#ffd45c" />
+                </svg>
+                <span className={styles.tabText}>{folder.name}</span>
+              </span>
+              <button type="button" className={styles.winClose} onClick={closeFolder} aria-label="창 닫기">✕</button>
+            </header>
+            <div className={styles.address}>
+              <span>루멕 사진첩</span><span className={styles.sep}>›</span><span>{folder.name}</span>
+            </div>
+            <div className={styles.files}>
+              {folder.photos.map(([w, h], i) => (
+                <button key={i} type="button" className={styles.file} onClick={() => openZoom(i)}>
+                  {/* 썸네일: 정사각 칸 안에 사진 비율 그대로, 아래쪽에 붙임 (탐색기처럼) */}
+                  <span className={styles.thumbBox}>
+                    <img src={src(folder.dir, i)} alt={`${i + 1}.jpg`} draggable={false}
+                      className={w >= h ? styles.thumbWide : styles.thumbTall} />
+                  </span>
+                  <span className={styles.fileName}>{i + 1}.jpg</span>
+                </button>
+              ))}
+            </div>
+            <footer className={styles.status}>{count}개 항목</footer>
+          </section>
+        </div>
+      )}
+
+      {/* 크게 보기 (도감·편지와 같은 모양) + 양옆 ‹ › 로 같은 폴더 안 사진 넘기기 */}
+      {folder && zoom !== null && (
+        <div className={shared.zoomBg} onClick={closeZoom}>
+          <img className={styles.zoomImg} src={src(folder.dir, zoom)} alt={`${zoom + 1}.jpg`} onClick={(e) => e.stopPropagation()} />
+          {count > 1 && <>
+            <button type="button" className={`${styles.zoomNav} ${styles.zoomPrev}`} aria-label="이전 사진"
+              onClick={(e) => { e.stopPropagation(); turnZoom((zoom - 1 + count) % count); }}>‹</button>
+            <button type="button" className={`${styles.zoomNav} ${styles.zoomNext}`} aria-label="다음 사진"
+              onClick={(e) => { e.stopPropagation(); turnZoom((zoom + 1) % count); }}>›</button>
+          </>}
+          <span className={styles.zoomName}>{zoom + 1}.jpg</span>
+          <button type="button" className={shared.zoomClose} onClick={(e) => { e.stopPropagation(); closeZoom(); }} aria-label="닫기">✕</button>
+        </div>
+      )}
+    </div>
+  );
+}

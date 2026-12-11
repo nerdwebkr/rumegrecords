@@ -1,0 +1,156 @@
+// ── 산타에게 꽃을: 미로 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-26 사장님
+// 손님 얼굴 캐릭터 = 말. 1~4호기를 피해 미로의 꽃을 주워 15송이를 모으면 아래 문(퇴로)이 열림 → 나가면 산타에게 꽃다발
+// 잡히면 꽃 3송이를 근처에 떨어뜨림(다시 주울 수 있음). 실패·시간 제한 없음
+// 미로 = 오락실형(넓은 복도, 가운데 줄 양 끝 터널로 나가면 반대편으로 나옴). 팩맨 맵을 베끼지 않고 새로 짬 (2026-11-26 사장님 "팩맨 맵처럼")
+// (그 전 = 13×15 작은 미로 art/santa/*.retro.* · *.inkmaze.*, 짝 맞추기 *.cards.*, 깜빡 *.blink.*, 가두기 *.lasso.*, 새총 *.sling.*, 달리기 *.run.*)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const FLOWERS = 30;                // 미로에 놓는 꽃
+export const NEED = 15;                   // 문이 열리는 꽃 수
+export const LOSE = 3;                    // 잡히면 떨어뜨리는 꽃
+const SPEED = 5;                          // 손님 빠르기 (1초에 몇 칸)
+const STAFF_SPEED = 3.4;                  // 1~4호기 빠르기
+const CHASE = [0.75, 0.6, 0.45, 0.3];     // 1~4호기가 갈림길에서 손님 쪽으로 가는 정도 (나머지는 아무 데나)
+const WAKE = [0.5, 3.5, 7, 10.5];         // 손님이 처음 움직이고 몇 초 뒤에 1~4호기가 움직이기 시작하는지
+const TURN = 0.45;                        // 칸 가운데를 이만큼(칸) 지나쳐도 옆길로 바로 꺾어 줌
+const SAFE = 2;                           // 잡힌 뒤 안 잡히는 시간 (초)
+const REST = 1.5;                         // 잡은 직원이 멈춰 있는 시간 (초)
+export const GIFT_AT = 6.4;               // 꽃다발 장면이 시작되고 쿠폰이 상자에서 올라오기까지 (초)
+
+// 미로 (19×21, 좌우 대칭). # 벽 · . 길 · P 손님 처음 자리 · 1~4 직원 처음 자리 · E 문(퇴로)
+// 양 끝이 열린 줄 = 터널 (왼쪽 끝으로 나가면 오른쪽 끝으로 나옴)
+// 바꿀 땐 막다른 길이 없게 (갈림길이 많아야 잘 피할 수 있음)
+export const MAP = [
+  "###################",
+  "#1.......#.......2#",
+  "#.##.###.#.###.##.#",
+  "#.................#",
+  "#.##.#.#####.#.##.#",
+  "#....#...#...#....#",
+  "####.###.#.###.####",
+  "####.#.......#.####",
+  "####.#.##.##.#.####",
+  ".....#.##.##.#.....",
+  "####.#.##.##.#.####",
+  "####.#.......#.####",
+  "####.#.#####.#.####",
+  "#........#........#",
+  "#.##.###.#.###.##.#",
+  "#..#.....P.....#..#",
+  "##.#.#.#####.#.#.##",
+  "#....#...#...#....#",
+  "#.######.#.######.#",
+  "#3...............4#",
+  "#########E#########",
+];
+export const COLS = MAP[0].length, ROWS = MAP.length;
+const find = (ch: string) => { const r = MAP.findIndex((row) => row.includes(ch)); return { c: MAP[r].indexOf(ch), r }; };
+export const EXIT = find("E");
+export const wrap = (c: number) => ((c % COLS) + COLS) % COLS; // 터널: 왼쪽 밖 = 오른쪽 끝
+export const cell = (c: number, r: number) => MAP[r]?.[wrap(c)];
+
+export type Dir = { dc: number; dr: number };
+const STILL: Dir = { dc: 0, dr: 0 };
+const DIRS: Dir[] = [{ dc: 1, dr: 0 }, { dc: -1, dr: 0 }, { dc: 0, dr: 1 }, { dc: 0, dr: -1 }];
+// 칸에서 칸으로 움직임: (c, r) 에서 (nc, nr) 로 p 만큼(0~1) 가는 중. face = 보는 쪽(1 오른쪽, -1 왼쪽), walk = 걸은 거리(다리 움직임)
+export type Mover = { c: number; r: number; nc: number; nr: number; p: number; dir: Dir; face: number; walk: number };
+export type Staff = Mover & { rest: number };
+// ready 첫 움직임 기다림 · play 하는 중 · out 문으로 나감
+export type Game = {
+  mode: "ready" | "play" | "out"; t: number; modeT: number;
+  me: Mover; want: Dir; staff: Staff[];
+  flowers: Set<string>;  // 꽃이 있는 칸 "c,r"
+  held: number;          // 모은 꽃
+  safe: number;          // 남은 안 잡히는 시간
+  drop: { c: number; r: number; t: number }[]; // 방금 떨어뜨린 꽃 (그림에서 튀어나오게)
+};
+
+const key = (c: number, r: number) => `${wrap(c)},${r}`;
+export const isOpen = (g: Game | null, c: number, r: number) => {
+  const ch = cell(c, r);
+  if (ch === "E") return !!g && g.held >= NEED; // 문은 꽃이 모이면 열림
+  return ch !== undefined && ch !== "#";
+};
+const mover = (c: number, r: number): Mover => ({ c, r, nc: c, nr: r, p: 0, dir: STILL, face: 1, walk: 0 });
+export const at = (m: Mover) => ({ x: m.c + (m.nc - m.c) * m.p + 0.5, y: m.r + (m.nr - m.r) * m.p + 0.5 }); // 그림 자리 (칸 가운데. 터널을 지날 땐 잠깐 미로 밖)
+export const moving = (m: Mover) => m.nc !== m.c || m.nr !== m.r;
+
+export function newGame(): Game {
+  const me = find("P"), staff = ["1", "2", "3", "4"].map((n) => { const s = find(n); return { ...mover(s.c, s.r), rest: 0 }; });
+  // 꽃 자리: 손님·직원 처음 자리와 그 바로 옆은 빼고 아무 데나
+  const near = (c: number, r: number) => [me, ...staff].some((s) => Math.abs(s.c - c) + Math.abs(s.r - r) <= 1);
+  const spots: string[] = [];
+  MAP.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== "#" && ch !== "E" && !near(c, r)) spots.push(key(c, r)); }));
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+  return { mode: "ready", t: 0, modeT: 0, me: mover(me.c, me.r), want: STILL, staff, flowers: new Set(spots.slice(0, FLOWERS)), held: 0, safe: 0, drop: [] };
+}
+
+// 손가락으로 민 방향 · 방향키
+export function steer(g: Game, d: Dir) {
+  g.want = d;
+  if (g.mode === "ready") { g.mode = "play"; g.modeT = 0; }
+  const m = g.me;
+  if (moving(m) && d.dc === -m.dir.dc && d.dr === -m.dir.dr && (d.dc || d.dr)) { // 반대로 돌기는 칸 중간에서도 바로
+    [m.c, m.nc, m.r, m.nr] = [m.nc, m.c, m.nr, m.r]; m.p = 1 - m.p; m.dir = d; if (d.dc) m.face = d.dc;
+  }
+}
+
+// 다음 칸 정하기
+function next(m: Mover, d: Dir) { m.dir = d; m.nc = m.c + d.dc; m.nr = m.r + d.dr; m.p = 0; if (d.dc) m.face = d.dc; }
+function move(m: Mover, speed: number, dt: number, choose: () => Dir) {
+  let left = speed * dt;
+  for (let i = 0; i < 3 && left > 0; i++) {
+    if (!moving(m)) { const d = choose(); if (!d.dc && !d.dr) return; next(m, d); }
+    const go = Math.min(left, 1 - m.p);
+    m.p += go; left -= go; m.walk += go;
+    if (m.p >= 1) { m.c = wrap(m.nc); m.r = m.nr; m.nc = m.c; m.p = 0; const d = choose(); if (d.dc || d.dr) next(m, d); else { m.dir = STILL; return; } } // 터널을 다 지나면 반대편 칸으로
+  }
+}
+const can = (g: Game, m: Mover, d: Dir) => (d.dc || d.dr) && isOpen(g, m.c + d.dc, m.r + d.dr);
+
+export function step(g: Game, dt: number, rnd: () => number = Math.random) {
+  g.t += dt; g.modeT += dt;
+  g.safe = Math.max(0, g.safe - dt);
+  for (const f of g.drop) f.t += dt;
+  g.drop = g.drop.filter((f) => f.t < 0.6);
+  if (g.mode !== "play") return;
+
+  // 꺾기 여유: 칸 가운데를 조금(TURN 칸 안) 지나쳤어도 누른 옆길이 열려 있으면 바로 꺾음 (2026-11-26 사장님 "바로바로 안 꺾여")
+  const m = g.me, w = g.want;
+  if (moving(m) && (w.dc || w.dr) && w.dc !== m.dir.dc && w.dr !== m.dir.dr && m.p < TURN && isOpen(g, m.c + w.dc, m.r + w.dr)) { m.nc = m.c; m.nr = m.r; m.p = 0; next(m, w); }
+  // 손님: 가고 싶은 쪽이 열려 있으면 그쪽, 아니면 하던 대로
+  move(g.me, SPEED, dt, () => (can(g, g.me, g.want) ? g.want : can(g, g.me, g.me.dir) ? g.me.dir : STILL));
+  const p = at(g.me), here = key(Math.floor(p.x), Math.floor(p.y));
+  if (g.flowers.has(here) && Math.abs((((p.x % 1) + 1) % 1) - 0.5) < 0.35 && Math.abs(p.y % 1 - 0.5) < 0.35) { g.flowers.delete(here); g.held++; }
+  if (g.me.c === EXIT.c && g.me.r === EXIT.r) { g.mode = "out"; g.modeT = 0; return; } // 문으로 나감
+
+  // 1~4호기: 갈림길에서 손님 쪽(정도는 CHASE) 또는 아무 데나. 되돌아가기는 막다른 곳에서만. 문으로는 안 나감
+  g.staff.forEach((s, i) => {
+    if (g.modeT < WAKE[i]) return;
+    if (s.rest > 0) { s.rest -= dt; return; }
+    move(s, STAFF_SPEED, dt, () => {
+      const ways = DIRS.filter((d) => can(g, s, d) && cell(s.c + d.dc, s.r + d.dr) !== "E");
+      const fwd = ways.filter((d) => !(d.dc === -s.dir.dc && d.dr === -s.dir.dr));
+      const list = fwd.length ? fwd : ways;
+      if (rnd() < CHASE[i]) { const dist = (d: Dir) => Math.hypot(s.c + d.dc - g.me.c, s.r + d.dr - g.me.r); return list.reduce((a, b) => (dist(b) < dist(a) ? b : a)); }
+      return list[Math.floor(rnd() * list.length)];
+    });
+    // 잡힘: 꽃 3송이를 가까운 빈 칸에 떨어뜨림
+    const q = at(s);
+    if (!g.safe && Math.hypot(q.x - p.x, q.y - p.y) < 0.7) {
+      const n = Math.min(LOSE, g.held);
+      g.held -= n; g.safe = SAFE; s.rest = REST;
+      for (const c of nearFree(g, g.me.c, g.me.r, n)) { g.flowers.add(key(c.c, c.r)); g.drop.push({ ...c, t: 0 }); }
+    }
+  });
+}
+
+// 가까운 빈 길 n 칸 (바로 그 칸은 빼고, 두 칸 이상 떨어진 곳부터)
+function nearFree(g: Game, c: number, r: number, n: number) {
+  const out: { c: number; r: number }[] = [], seen = new Set([key(c, r)]), q = [{ c, r, d: 0 }];
+  while (q.length && out.length < n) {
+    const a = q.shift()!;
+    if (a.d >= 2 && !g.flowers.has(key(a.c, a.r))) out.push({ c: a.c, r: a.r });
+    for (const d of DIRS) { const b = { c: wrap(a.c + d.dc), r: a.r + d.dr, d: a.d + 1 }, ch = cell(b.c, b.r); if (ch && ch !== "#" && ch !== "E" && !seen.has(key(b.c, b.r))) { seen.add(key(b.c, b.r)); q.push(b); } }
+  }
+  return out;
+}

@@ -1,0 +1,221 @@
+// ── 산타를 잡아라: 그림 (규칙은 santaBlink.ts) ── 2026-11-26
+// 라운지·바 손그림처럼 먹선으로 그리고, 선이 살짝 떨리게 (세 가지 모양을 번갈아 그림 = 손으로 그린 만화처럼)
+// 무대 = 사장님이 그린 바 그림 그대로(app/main/objs.ts 의 자리), 직원 얼굴도 사장님 그림 그대로. 색 = 크리스마스 장식(art/xmas.js)과 같은 색
+// (그 전 = 가두기 santaDraw.lasso · 새총 santaDraw.sling · 달리기 santaDraw.run, art/santa/*.backup.txt)
+import { PAGE2 } from "@/app/main/objs";
+import { XMAS } from "./xmasPieces";
+import { AGAIN, BOX, CHANGES, H, HINT, LOOK, NEED, W, type Change, type Game, type Rect } from "./santaBlink";
+
+const INK = "#1f1b18", BG = "#ebe7df", RED = "#b9554c", GOLD = "#cfa24a", CREAM = "#fffaf0";
+type P = [number, number];
+
+// 바 그림 조각들 (사장님 그림 + 크리스마스 장식). 받는 대로 그림
+const ART: [string, string, number[]][] = [
+  ...PAGE2.filter((o) => o.img).map((o) => [o.id, `/images/page2/${o.img}`, o.pos] as [string, string, number[]]),
+  ...XMAS.filter((x) => x.scene === 2 && !x.night).map((x) => [x.name, `/images/xmas/${x.name}_d.webp?v=10`, x.pos] as [string, string, number[]]),
+];
+const load = (src: string) => { const im = new Image(); im.src = src; return im; };
+const ok = (im: HTMLImageElement) => im.complete && im.naturalWidth > 0;
+
+export function makeDrawer(main: CanvasRenderingContext2D) {
+  let ctx = main; // 바 그림을 미리 그릴 때만 잠깐 다른 캔버스로 바꿈
+  let seed = 1, boil = 0;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const start = (id: number) => { seed = id * 7919 + boil * 104729 + 13; }; // 그림마다 정해진 떨림 → 다른 그림이 늘어도 안 튐
+
+  const path = (pts: P[], j: number, close = false) => {
+    const q = pts.map(([x, y]) => [x + rnd() * j, y + rnd() * j] as P);
+    ctx.beginPath();
+    if (close) {
+      const m = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = m(q[q.length - 1], q[0]);
+      ctx.moveTo(...s);
+      q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
+      ctx.closePath();
+    } else {
+      ctx.moveTo(...q[0]);
+      for (let i = 1; i < q.length - 1; i++) ctx.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
+      ctx.lineTo(...q[q.length - 1]);
+    }
+  };
+  // 먹선 / 부드럽게 닫힌 칠 + 먹선 / 각진 칠 + 먹선
+  const line = (pts: P[], w = 2.6, c = INK, j = 1) => { path(pts, j); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+  const blob = (pts: P[], fill: string, w = 2.6, c = INK) => { path(pts, 0.8, true); ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); } };
+  const poly = (pts: P[], fill: string, w = 2.6) => {
+    ctx.beginPath(); pts.forEach(([x, y], i) => { const a = x + rnd(), b = y + rnd(); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = INK; ctx.stroke(); }
+  };
+  const round = (x: number, y: number, rx: number, ry: number, fill: string, w = 2.6) => blob(Array.from({ length: 9 }, (_, i) => [x + Math.cos((i / 9) * 6.283) * rx * 1.06, y + Math.sin((i / 9) * 6.283) * ry * 1.06] as P), fill, w);
+  let family = ""; // 화면 글꼴 (캔버스 글씨에도 같은 글꼴)
+  const font = () => (family ||= getComputedStyle(ctx.canvas).fontFamily);
+  const dot = (x: number, y: number, r: number, c: string) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); };
+  const at = (x: number, y: number, fn: () => void, rot = 0, flip = false) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); if (flip) ctx.scale(-1, 1); fn(); ctx.restore(); };
+
+  // ── 바 그림 한 장 만들기 (바뀐 것들까지) ── 바뀔 때만 다시 그리고, 매 장면엔 완성된 그림을 찍기만 함 (폰이 덜 힘들게)
+  const full = (p: number[]): Rect => [(p[0] * W) / 100, (p[1] * H) / 100, (p[2] * W) / 100, (p[3] * H) / 100];
+  let parts: { name: string; im: HTMLImageElement; box: Rect }[] | null = null;
+  function paint(b: CanvasRenderingContext2D, list: Change[]) {
+    for (const { name, im, box } of parts!) {
+      if (!ok(im)) continue;
+      const mine = list.filter((c) => c.part === name && !c.copy), cut = mine.flatMap((c) => c.swap ?? [c.rect ?? box]);
+      const put = (from: Rect, to: Rect, how?: Change) => { // 그림의 from 자리를 to 자리에 (뒤집기 · 거꾸로)
+        const [x, y, w, h] = to, kx = im.naturalWidth / box[2], ky = im.naturalHeight / box[3];
+        b.save();
+        b.translate(x + w / 2, y + h / 2);
+        if (how?.flip) b.scale(-1, 1);
+        if (how?.turn) b.rotate(Math.PI);
+        b.drawImage(im, (from[0] - box[0]) * kx, (from[1] - box[1]) * ky, from[2] * kx, from[3] * ky, -w / 2, -h / 2, w, h);
+        b.restore();
+      };
+      b.save();
+      if (cut.length) { b.beginPath(); b.rect(-W, -H, W * 3, H * 3); for (const r of cut) b.rect(...r); b.clip("evenodd"); } // 바뀐 자리는 빼고
+      if (!mine.some((c) => !c.rect && !c.swap)) b.drawImage(im, ...box); // 통째로 바뀐 그림은 아래에서
+      b.restore();
+      for (const c of mine) {
+        if (c.hide) continue;
+        if (c.swap) { const [p, q] = c.swap, foot = (r: Rect, by: Rect): Rect => [by[0] + by[2] / 2 - r[2] / 2, by[1] + by[3] - r[3], r[2], r[3]]; put(p, foot(p, q)); put(q, foot(q, p)); } // 발끝을 맞춰 자리 바꿈
+        else put(c.rect ?? box, c.rect ?? box, c);
+      }
+    }
+    for (const c of list) if (c.copy) { const q = parts!.find((x) => x.name === c.part)!, r = c.rect!; if (ok(q.im)) b.drawImage(q.im, (r[0] - q.box[0]) * (q.im.naturalWidth / q.box[2]), (r[1] - q.box[1]) * (q.im.naturalHeight / q.box[3]), r[2] * (q.im.naturalWidth / q.box[2]), r[3] * (q.im.naturalHeight / q.box[3]), c.copy[0], c.copy[1], r[2], r[3]); }
+    // 새로 그려 넣는 것 (먹선)
+    const keep = ctx;
+    ctx = b; boil = 0;
+    if (list.some((c) => c.key === "cake" && (c.hide || c.add))) { start(10); line([[706, 1163], [735, 1160], [764, 1156]], 13); } // 케이크에 가려 끊겨 있던 카운터 선
+    for (const c of list) if (c.add) { const [x, y, s] = c.at!; at(x, y, () => { ctx.scale(s, s); ADD[c.add!](); }); }
+    ctx = keep;
+  }
+  const ADD: Record<string, () => void> = {
+    // 산타 모자 (아래 가운데 = 0,0)
+    hat() { start(11); blob([[-58, -6], [-50, -40], [-28, -78], [10, -98], [52, -84], [74, -52], [60, -44], [44, -50], [54, -20], [58, -6]], RED, 8); round(76, -42, 15, 15, CREAM, 7); blob([[-66, -14], [0, -22], [66, -14], [68, 10], [0, 6], [-68, 10]], CREAM, 8); },
+    // 촛불
+    flame() { start(12); blob([[0, -52], [13, -24], [9, -6], [-9, -6], [-13, -24]], GOLD, 5); line([[0, -6], [0, 4]], 5); },
+    // 커피 김
+    steam() { start(13); for (const x of [-38, 0, 38]) line([[x, -6], [x - 12, -30], [x + 10, -56], [x - 4, -84]], 7); },
+    // 케이크 한 입
+    bite() { ctx.fillStyle = BG; ctx.beginPath(); for (const [x, y, r] of [[22, -16, 34], [18, 22, 34], [30, 56, 30]]) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7); } ctx.fill(); ctx.fillRect(10, -50, 60, 130); start(14); line([[0, -48], [-14, -30], [-12, -8], [0, 2], [-16, 14], [-16, 34], [-2, 44], [-8, 64]], 7); },
+    // 눈 뜬 직원
+    eyes() { ctx.fillStyle = BG; ctx.fillRect(-72, -18, 54, 30); ctx.fillRect(-6, -18, 56, 30); start(15); for (const x of [-46, 20]) { line([[x - 22, -2], [x, -14], [x + 22, -2]], 8); line([[x - 18, 2], [x, 10], [x + 18, 2]], 5); dot(x, -1, 8, INK); } },
+  };
+  const shots = new Map<string, HTMLCanvasElement>(); // 만들어 둔 그림: 바뀌기 전 · 바뀐 뒤
+  function backdrop(list: Change[], slot: "before" | "after") {
+    parts ??= ART.map(([name, src, p]) => ({ name, im: load(src), box: full(p) })); // 게임 장면에서만 받음 (선물·쿠폰 화면에선 안 받음)
+    const { width, height } = ctx.canvas, m = ctx.getTransform(), key = [width, height, m.a, m.e, m.f, parts.filter((q) => ok(q.im)).length, ...list.map((c) => CHANGES.indexOf(c))].join();
+    let shot = shots.get(slot);
+    if (!shot) shots.set(slot, (shot = document.createElement("canvas")));
+    if (shot.dataset.key !== key) {
+      shot.dataset.key = key;
+      shot.width = width; shot.height = height;
+      const b = shot.getContext("2d")!;
+      b.fillStyle = BG; b.fillRect(0, 0, width, height);
+      b.setTransform(m); b.lineCap = b.lineJoin = "round";
+      paint(b, list);
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(shot, 0, 0); ctx.restore();
+  }
+
+  // ── 들킨 산타: 직원 옆, 카운터 뒤에 조용히 서 있음 (직원 그림과 같은 먹선, 빨강은 모자에만) ── 2026-11-26 사장님
+  // t = 들키고 지난 시간: 2.2 카운터에 작은 상자를 올림 → 3.5 리본이 풀림 → 4.3 뚜껑을 열고 버터색 빛이 샘 (쿠폰은 SantaGame.tsx 가 상자에서 올림)
+  const ease = (a: number, b: number, t: number) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  function santaStands(t: number) {
+    const up = ease(2.2, 3, t), bow = 1 - ease(3.4, 4, t), lid = ease(4.2, 4.9, t), glow = ease(4.3, 5.4, t);
+    start(40);
+    at(588, 0, () => {
+      blob([[-128, 1158], [-124, 1040], [-96, 976], [0, 950], [96, 976], [124, 1040], [128, 1158]], BG, 0);
+      line([[-60, 962], [-104, 984], [-122, 1040], [-126, 1146]], 10); line([[60, 962], [104, 984], [122, 1040], [126, 1140]], 10);
+      blob([[-72, 860], [-66, 920], [-40, 960], [0, 972], [40, 960], [66, 920], [72, 860], [40, 830], [-40, 830]], BG, 9);             // 얼굴
+      blob([[-80, 884], [-92, 950], [-70, 1012], [-28, 1050], [0, 1074], [30, 1048], [72, 1010], [92, 948], [80, 884], [52, 922], [20, 912], [0, 922], [-20, 912], [-52, 922]], BG, 9); // 수염
+      for (const [x, y] of [[-52, 968], [-18, 996], [22, 990], [54, 962]]) line([[x - 6, y - 24], [x + 4, y], [x - 4, y + 22]], 6);
+      for (const s of [-1, 1]) { line([[s * 46, 876], [s * 30, 886], [s * 14, 876]], 8); line([[s * 50, 850], [s * 32, 842], [s * 14, 850]], 7); } // 감은 눈 · 눈썹
+      line([[-2, 872], [-10, 900], [4, 904]], 7); line([[-20, 938], [0, 946 + lid * 8], [20, 938]], 6);                                  // 코 · 입 (상자를 열며 살짝 웃음)
+      at(0, 832, () => { ctx.scale(1.3, 1.3); ADD.hat(); });
+    });
+    if (!up) return;
+    // 상자에서 새어 나오는 빛
+    if (glow) {
+      ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.translate(BOX.x, BOX.y - 120); ctx.scale(330, 300);
+      const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(255, 222, 120, ${0.85 * glow})`); gr.addColorStop(0.5, `rgba(255, 232, 150, ${0.5 * glow})`); gr.addColorStop(1, "rgba(255, 240, 184, 0)");
+      ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+    }
+    // 카운터 앞선 위로만 보이게 (카운터 아래에서 올라옴)
+    ctx.save();
+    ctx.beginPath(); ctx.rect(-W, -H, W * 3, H + BOX.y + 7); ctx.clip();
+    ctx.translate(BOX.x, BOX.y + (1 - up) * 190);
+    start(41);
+    const hand = (x: number, y: number, s: number) => blob([[x - s * 20, y - 22], [x + s * 10, y - 26], [x + s * 22, y - 4], [x + s * 8, y + 20], [x - s * 18, y + 20]], BG, 8);
+    if (lid) { poly([[-74, -104], [74, -104], [60, -120], [-60, -120]], "#ffe9a6", 7); }                                                  // 열린 안쪽
+    poly([[-76, 0], [76, 0], [74, -104], [-74, -104]], BG, 9);
+    line([[-9, -2], [-9, -102]], 6); line([[9, -2], [9, -102]], 6);                                                                       // 리본 세로줄
+    // 뚜껑: 왼쪽을 축으로 천천히 열림
+    at(-84, -104, () => {
+      poly([[0, 0], [168, 0], [168, -32], [0, -32]], BG, 9);
+      line([[75, -1], [75, -31]], 6); line([[93, -1], [93, -31]], 6);
+      if (bow > 0.04) for (const s of [-1, 1]) line([[84, -32], [84 + s * 34 * bow, -32 - 44 * bow], [84 + s * 56 * bow, -32 - 14 * bow], [84, -32]], 7);
+      if (bow < 1) for (const s of [-1, 1]) line([[84, -32], [84 + s * 30 * (1 - bow), -36], [84 + s * 54 * (1 - bow), -32 + 16 * (1 - bow)]], 6); // 풀린 끈
+      if (lid) hand(160, -10, 1);
+    }, -lid * 0.72);
+    hand(-84, -62, -1);
+    if (!lid) hand(84, -62, 1);
+    ctx.restore();
+  }
+
+  // 손으로 그린 동그라미 (찾은 곳). u = 얼마나 그렸는지 0~1
+  function ring(c: Change, u: number, color: string) {
+    for (const [x, y, w, h] of c.hot) {
+      const n = Math.max(2, Math.round(26 * u)), rx = w / 2 + 34, ry = h / 2 + 34, cx = x + w / 2, cy = y + h / 2;
+      start(70); line(Array.from({ length: n }, (_, i) => { const a = -2.2 + (i / 25) * 6.75, r = 1 + (i / 25) * 0.05; return [cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r] as P; }), 8, color, 3);
+    }
+  }
+  // 불 켜질 때 깜빡깜빡: 켜지고 지난 시간 → 어두운 정도
+  const flick = (t: number, calm: boolean) => (calm ? Math.max(0, 1 - t / 0.25) : t < 0.05 ? 0.45 : t < 0.12 ? 0.92 : t < 0.19 ? 0.2 : t < 0.25 ? 0.6 : 0);
+
+  // ── 깜빡 장면 ──
+  function scene(g: Game, calm: boolean) {
+    boil = 0;
+    ctx.lineCap = ctx.lineJoin = "round";
+    const { x0, x1, hud, bar } = g.view, all = g.now ? [...g.done, g.now] : g.done, h = g.mode === "look" ? g.modeT - AGAIN : -1;
+    const old = g.mode === "dark" || (h > 0 && h < HINT[1]); // 힌트로 원래 모습을 보여 주는 동안
+    backdrop(old ? g.done : all, old ? "before" : "after");
+    if (g.mode === "caught") santaStands(g.modeT);
+
+    // 찾음 = 버터색 빛 + 먹선 동그라미, 놓침 = 빨간 동그라미로 알려 줌
+    if ((g.mode === "found" || g.mode === "miss") && g.now) {
+      const u = Math.min(1, g.modeT / 0.4), win = g.mode === "found";
+      if (win) for (const [x, y, w, hh] of g.now.hot) {
+        ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.translate(x + w / 2, y + hh / 2); ctx.scale(w / 2 + 90, hh / 2 + 90);
+        const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(255, 226, 130, ${0.75 * u})`); gr.addColorStop(0.55, `rgba(255, 232, 150, ${0.5 * u})`); gr.addColorStop(1, "rgba(255, 240, 184, 0)");
+        ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+      }
+      ring(g.now, u, win ? INK : RED);
+    }
+    for (const w of g.wrong) { ctx.globalAlpha = 1 - w.t / 0.7; start(80); line([[w.x - 20, w.y - 20], [w.x + 20, w.y + 20]], 8, RED); line([[w.x + 20, w.y - 20], [w.x - 20, w.y + 20]], 8, RED); ctx.globalAlpha = 1; }
+
+    // 어둠
+    let dark = 0;
+    if (g.mode === "dark" || g.mode === "last") dark = Math.min(1, g.modeT / 0.05);
+    else if (g.mode === "caught") dark = flick(g.modeT, calm);
+    else if (g.mode === "look") dark = h > 0 && h < HINT[2] ? (h < HINT[0] || h > HINT[1] ? 1 : 0) : flick(g.modeT, calm);
+    if (dark) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = dark * 0.975; ctx.fillStyle = "#16130f"; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore();
+      const say = g.mode === "last" ? (g.modeT > 0.7 ? { word: "…", x: (x0 + x1) / 2, y: 780 } : null) : g.mode === "dark" && g.modeT > 0.2 ? g.sound : null;
+      if (say) { ctx.globalAlpha = 0.75; ctx.fillStyle = "#f3ead8"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `400 ${Math.round(Math.max(34, 17 / g.view.k))}px ${font()}`; ctx.fillText(say.word, say.x, say.y); ctx.globalAlpha = 1; }
+    }
+
+    // 위 오른쪽: 찾은 횟수 = LP판 다섯 장 / 남은 시간 = 줄어드는 먹선 한 줄
+    const lit = dark > 0.5 ? "#f3ead8" : INK;
+    for (let i = 0; i < NEED; i++) {
+      const x = hud.x - 60 - (NEED - 1 - i) * 62, y = hud.y, got = i < g.found;
+      ctx.globalAlpha = got ? 1 : 0.28; start(90 + i);
+      if (got) { dot(x, y, 21, lit); dot(x, y, 8, dark > 0.5 ? "#16130f" : BG); dot(x, y, 3, lit); } else round(x, y, 20, 20, "transparent", 4);
+      ctx.globalAlpha = 1;
+    }
+    if (g.mode === "look" && dark < 0.5) {
+      const [a, b, y] = bar, u = Math.max(0, g.left / LOOK);
+      ctx.globalAlpha = 0.16; start(95); line([[a, y], [(a + b) / 2, y + 2], [b, y]], 7); ctx.globalAlpha = 1;
+      if (u > 0.01) { start(95); line([[a, y], [a + ((b - a) * u) / 2, y + 2], [a + (b - a) * u, y]], 7, u < 0.3 ? RED : INK); }
+    }
+    // 놓친 횟수 = 시간 줄 아래 빨간 ✕
+    for (let i = 0; i < g.missed; i++) { const x = bar[0] + 16 + i * 46, y = bar[2] + 46; start(97 + i); line([[x - 11, y - 11], [x + 11, y + 11]], 6, RED); line([[x + 11, y - 11], [x - 11, y + 11]], 6, RED); }
+  }
+
+  return { scene };
+}

@@ -1,0 +1,42 @@
+// 랜딩(첫 화면) 루멕 왼쪽 옆 건물 손그림 (2026-11-27 사장님 "루멕 건물 왼쪽편에 건물 하나 더, 높이는 루멕 지붕 왼쪽 끝에 맞춰서 대충")
+// 가게 그림(art/landing_shop.js)과 같은 좌표 체계: 높이 440, 지붕 = y 132(루멕 지붕 왼쪽 끝), 바닥 380, 인도 선 393 · 424 (가게 그림과 이어짐)
+// 평평한 지붕 + 작은 창 둘 + 미닫이 문 + "마포갈비" 간판 (썰매가 여기 박으면 "마포갈비 아주머니의 분노" 창)
+// 실행: node art/landing_neighbor.js → public/images/landing/neighbor.webp (360×440 을 2배로) — 부딪히는 자리 = LandingRide.tsx NEIGHBOR
+const sharp = require("sharp"), path = require("path"), fs = require("fs"), brush = require("./brush");
+const W = 360, H = 440, K = 2, INK = "#1f1b18";
+const b = brush({ ink: INK, jitter: 0.7, seed: 57 }), { stroke, raw } = b;
+const box = (x1, y1, x2, y2, w = 4) => { stroke([[x1 - 2, y1], [(x1 + x2) / 2, y1 - 1], [x2 + 2, y1]], w); stroke([[x2, y1 - 2], [x2 + 1, (y1 + y2) / 2], [x2, y2 + 2]], w); stroke([[x2 + 2, y2], [(x1 + x2) / 2, y2 + 1], [x1 - 2, y2]], w); stroke([[x1, y2 + 2], [x1 - 1, (y1 + y2) / 2], [x1, y1 - 2]], w); };
+
+// 벽 색 (살짝 회색빛) · 창 유리 · 간판
+raw(`<rect x="14" y="134" width="330" height="246" fill="#e2dcd0"/>`);
+raw(`<rect x="44" y="214" width="92" height="72" fill="#f6d58a" opacity=".5"/><rect x="232" y="214" width="92" height="72" fill="#f6d58a" opacity=".5"/>`);
+raw(`<rect x="148" y="240" width="72" height="138" fill="#b9a98f" opacity=".55"/>`);
+raw(`<rect x="96" y="150" width="168" height="44" rx="3" fill="#b8402f"/><text x="180" y="181" font-family="'Malgun Gothic', sans-serif" font-size="26" font-weight="800" fill="#fff6e8" text-anchor="middle" letter-spacing="2">마포갈비</text>`);
+// 지붕 (평평, 살짝 튀어나온 처마) + 벽
+stroke([[6, 132], [180, 131], [354, 132]], 5.2); stroke([[8, 142], [180, 141], [352, 142]], 3.2);
+stroke([[6, 132], [8, 142]], 3.2); stroke([[354, 132], [352, 142]], 3.2);
+stroke([[14, 142], [15, 260], [16, 380]], 4.6); stroke([[344, 142], [343, 260], [342, 380]], 4.6);
+stroke([[10, 381], [180, 380], [348, 381]], 4.8);
+// 간판 테두리 · 창 둘 (가운데 창살) · 미닫이 문
+box(96, 150, 264, 194, 3.4);
+box(44, 214, 136, 286, 4); stroke([[90, 216], [90, 284]], 3);
+box(232, 214, 324, 286, 4); stroke([[278, 216], [278, 284]], 3);
+box(148, 240, 220, 380, 4.2); stroke([[184, 242], [185, 378]], 3.2); stroke([[176, 304], [176, 318]], 3); stroke([[192, 304], [192, 318]], 3);
+// 벽 결 (흐리게)
+for (const x of [30, 330]) stroke([[x, 300], [x + 1, 370]], 1.6, 0.4, "#8a8378");
+// 인도 (가게 그림과 이어짐)
+stroke([[0, 393], [180, 392], [360, 393]], 4.2);
+stroke([[0, 424], [180, 422], [360, 424]], 2.6);
+
+(async () => {
+  const out = path.join(__dirname, "../public/images/landing/neighbor.webp");
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const r = await sharp(b.svg(W, H, 4), { unlimited: true }).resize(W * K, H * K).webp({ quality: 88, alphaQuality: 90 }).toFile(out);
+  console.log("neighbor.webp", r.width, r.height, Math.round(r.size / 1024) + "KB");
+  // 마포갈비 아주머니 사진 (사장님이 준 사진 art/landing/src/grandma_src.png → 얼굴·손 든 물건 보이게 정사각형으로 자름)
+  const g = path.join(__dirname, "landing/src/grandma_src.png");
+  if (fs.existsSync(g)) {
+    const r2 = await sharp(g).extract({ left: 110, top: 80, width: 720, height: 720 }).resize(360, 360).webp({ quality: 84 }).toFile(path.join(__dirname, "../public/images/landing/grandma.webp"));
+    console.log("grandma.webp", r2.width, r2.height, Math.round(r2.size / 1024) + "KB");
+  }
+})();

@@ -1,0 +1,162 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { REGIONS, TYPES, type DrinkType } from "./drinkMapData";
+import type { SceneApi } from "./worldScene";
+import styles from "./WorldMap.module.css";
+
+// ── 술 세계지도 (2026-11-24 사장님: "초보자도 쉽게 공부, 3D 애니메이션 세계지도, 고향 나라에 커서 올리면 술 공장, 게임 애니메이션 식") ──
+// 술 메뉴 첫 화면(Ruumeg) 두 번째 기사에서 열림. 이 파일 = 글·버튼(제목, 종류 고르기, 이름표, 설명 카드), 3D 는 worldScene.ts
+// three.js 와 지도 데이터는 이 화면을 열 때만 받음. 3D 가 안 되는 기기면 나라 목록 + 설명 카드만 나옴
+// 설명 글 = drinkMapData.ts
+
+const color = (t: DrinkType) => TYPES.find((x) => x.key === t)!.color;
+const label = (t: DrinkType) => TYPES.find((x) => x.key === t)!.label;
+
+export default function WorldMap({ regionId, onRegion, drinks, onPick }: {
+  regionId: string | null;                               // 설명 카드가 열린 나라
+  onRegion: (id: string | null) => void;
+  drinks: Record<string, { name: string; sub: string }>; // 루멕 술 id → 이름
+  onPick: (drinkId: string) => void;                     // 루멕 술 누르면 정보 창
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const api = useRef<SceneApi | null>(null);
+  const labels = useRef(new Map<string, HTMLElement>());
+  const [state, setState] = useState<"load" | "ok" | "fail">("load");
+  const [hover, setHover] = useState<string | null>(null);
+  const [near, setNear] = useState(false);
+  const [filter, setFilter] = useState<DrinkType | null>(null);
+  const region = REGIONS.find((r) => r.id === regionId) ?? null;
+  const type = TYPES.find((t) => t.key === filter);
+
+  // 3D 장면은 한 번만 만들고, 누르기 처리는 늘 최신 것을 부르게 ref 로
+  const pick = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    pick.current = (id) => { if (id === "europe") api.current?.europe(); else onRegion(id); };
+  });
+
+  useEffect(() => {
+    let alive = true, made: SceneApi | null = null;
+    (async () => {
+      try {
+        const [m, data] = await Promise.all([
+          import("./worldScene"),
+          fetch("/data/drinkmap.json").then((r) => { if (!r.ok) throw new Error("map"); return r.json(); }),
+        ]);
+        if (!alive || !canvasRef.current) return;
+        made = api.current = m.createScene(canvasRef.current, data, {
+          calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
+          labels: labels.current,
+          // 설명 카드가 가리는 크기 → 고른 나라가 남은 자리 가운데에 오게
+          inset: () => {
+            const c = cardRef.current;
+            if (!c) return { right: 0, bottom: 0, top: 0 };
+            return innerWidth <= 700 ? { right: 0, bottom: c.offsetHeight, top: 96 } : { right: c.offsetWidth + 24, bottom: 0, top: 0 };
+          },
+          onHover: setHover, onNear: setNear, onPick: (id) => pick.current(id),
+        });
+        setState("ok");
+      } catch (e) { console.error("술 세계지도:", e); if (alive) setState("fail"); }
+    })();
+    return () => { alive = false; made?.dispose(); api.current = null; };
+  }, []);
+
+  useEffect(() => { if (state === "ok") api.current?.setFilter(filter); }, [filter, state]);
+  useEffect(() => { if (state === "ok") api.current?.select(regionId); cardRef.current?.scrollTo({ top: 0 }); }, [regionId, state]);
+
+  // 종류를 바꿨는데 지금 카드 나라가 그 종류가 아니면 카드 닫기
+  const pickType = (t: DrinkType | null) => { setFilter(t); if (region && t && !region.types.includes(t)) onRegion(null); };
+  const shown = REGIONS.filter((r) => !filter || r.types.includes(filter));
+  const dot = (types: DrinkType[]) => ({ background: color(filter && types.includes(filter) ? filter : types[0]) });
+  const bind = (id: string) => (el: HTMLElement | null) => { if (el) labels.current.set(id, el); else labels.current.delete(id); };
+  const hov = (id: string | null) => () => { setHover(id); api.current?.setHover(id); };
+
+  return (
+    <div className={`${styles.wrap} ${region ? styles.hasCard : ""}`}>
+      <div className={styles.stage}>
+        <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+        {state === "ok" && (
+          <div className={styles.labels}>
+            <span ref={bind("home")} className={styles.home} aria-hidden="true">루멕</span>
+            <button ref={bind("europe")} type="button" className={`${styles.label} ${styles.big} ${hover === "europe" ? styles.on : ""}`}
+              onClick={() => pick.current("europe")} onMouseEnter={hov("europe")} onMouseLeave={hov(null)}>
+              유럽 <em>{shown.filter((r) => r.europe).length}곳</em>
+            </button>
+            {REGIONS.map((r) => (
+              <button key={r.id} ref={bind(r.id)} type="button" aria-label={`${r.name} 이야기 열기`}
+                className={`${styles.label} ${hover === r.id || regionId === r.id ? styles.on : ""} ${r.europe && near ? styles.tight : ""}`}
+                onClick={() => onRegion(r.id)} onMouseEnter={hov(r.id)} onMouseLeave={hov(null)} onFocus={hov(r.id)} onBlur={hov(null)}>
+                <i style={dot(r.types)} />
+                <b>{r.name}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        {state === "load" && <p className={styles.loading}>지도를 펼치는 중…</p>}
+      </div>
+
+      {/* 제목 + 종류 고르기 + 한 줄 공부 */}
+      <header className={styles.head}>
+        <h2 className={styles.title}>술은 어디서 왔을까?</h2>
+        <div className={styles.types}>
+          <button type="button" aria-pressed={!filter} className={!filter ? styles.typeOn : ""} onClick={() => pickType(null)}>전체</button>
+          {TYPES.map((t) => (
+            <button key={t.key} type="button" aria-pressed={filter === t.key} className={filter === t.key ? styles.typeOn : ""} onClick={() => pickType(t.key)}>
+              <i style={{ background: t.color }} />{t.label}
+            </button>
+          ))}
+        </div>
+        <p className={styles.easy}>
+          {type ? <><b>{type.label}</b> {type.easy}</>
+            : state === "fail" ? "이 기기에서는 3D 지도가 안 나와서 목록으로 보여 드려요"
+            : matchMedia("(hover: none)").matches ? "나라를 누르면 술 공장과 이야기가 나타나요" // 손가락으로 쓰는 기기
+            : "나라에 커서를 올리면 술 공장이 나타나고, 누르면 이야기가 열려요"}
+        </p>
+      </header>
+
+      {/* 나라 목록 (지도에서 찾기 어려울 때 · 폰 · 키보드) */}
+      <nav className={styles.strip} aria-label="나라 고르기">
+        {shown.map((r) => (
+          <button key={r.id} type="button" className={regionId === r.id ? styles.stripOn : ""} onClick={() => onRegion(r.id)}>
+            <i style={dot(r.types)} />{r.name}
+          </button>
+        ))}
+      </nav>
+
+      {state === "ok" && (
+        <div className={styles.zoom}>
+          <button type="button" onClick={() => api.current?.zoom(0.72)} aria-label="확대">+</button>
+          <button type="button" onClick={() => api.current?.zoom(1.38)} aria-label="축소">−</button>
+          <button type="button" className={styles.worldBtn} onClick={() => { if (region) onRegion(null); api.current?.world(); }}>세계 전체</button>
+        </div>
+      )}
+
+      {/* 설명 카드 (컴퓨터 = 오른쪽, 폰 = 아래) */}
+      {region && (
+        <aside ref={cardRef} key={region.id} className={styles.card} aria-label={`${region.name} 술 이야기`}>
+          <button type="button" className={styles.cardClose} onClick={() => onRegion(null)} aria-label="이야기 닫기">✕</button>
+          <p className={styles.cardTypes}>{region.types.map((t) => <span key={t} style={{ background: color(t) }}>{label(t)}</span>)}</p>
+          <p className={styles.cardPlace}>{region.name}</p>
+          <h3 className={styles.cardTitle}>{region.title}</h3>
+          <p className={styles.cardStory}>{region.story}</p>
+          <h4>이렇게 만들어요</h4>
+          <ol className={styles.make}>{region.make.map((m) => <li key={m}>{m}</li>)}</ol>
+          <h4>이런 맛이에요</h4>
+          <p>{region.taste}</p>
+          <p className={styles.tip}><b>알아두면 쉬워요</b>{region.tip}</p>
+          {region.drinks.some((d) => drinks[d]) && (
+            <>
+              <h4>루멕에서 마셔 보기</h4>
+              <div className={styles.cardDrinks}>
+                {region.drinks.filter((d) => drinks[d]).map((d) => (
+                  <button key={d} type="button" onClick={() => onPick(d)}><strong>{drinks[d].name}</strong><span>{drinks[d].sub}</span></button>
+                ))}
+              </div>
+            </>
+          )}
+        </aside>
+      )}
+    </div>
+  );
+}

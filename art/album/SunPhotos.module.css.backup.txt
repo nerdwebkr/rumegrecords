@@ -1,0 +1,58 @@
+/* ── 루멕 사진첩 (해님이 사진 뱉는 화면) ── */
+
+.room { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: #3d7fd6; }
+
+/* 배경 그림 무대 (그림 736×552 비율 그대로)
+   크기 = 화면을 꽉 덮는 크기. 위치 = 해님(가로 84%, 세로 16%)이 화면 가운데에 오도록 밀되,
+   그림 가장자리가 화면 안으로 들어오지 않게 clamp 로 막음 → 컴퓨터는 왼쪽 위 붙임, 폰은 해님 쪽으로 밀림 */
+.stage {
+  --W: max(100vw, calc(100vh * 736 / 552));
+  --H: calc(var(--W) * 552 / 736);
+  position: absolute; width: var(--W); height: var(--H);
+  left: clamp(calc(100vw - var(--W)), calc(50vw - var(--W) * .84), 0px);
+  top: clamp(calc(100vh - var(--H)), calc(50vh - var(--H) * .16), 0px);
+}
+.bg { width: 100%; height: 100%; display: block; user-select: none; }
+
+/* 해님: 오른쪽 위 모서리 쪽(가운데 84%, 16%)에 원래의 0.45배 크기로 (사장님 "모서리 쪽으로, 더 작게").
+   원래 해님 자리 = 가운데 75.14%, 23.55%, 너비 38.04% (배경에선 지움, bg_nosun)
+   너비 38.04×0.45 = 17.12%. left = 84 - 8.56, top = 16 - 17.12×(736/552)/2 */
+.sun {
+  position: absolute; left: 75.44%; top: 4.59%; width: 17.12%; aspect-ratio: 1;
+  padding: 0; border: none; background: none; cursor: pointer; pointer-events: auto;
+  border-radius: 50%; transition: transform .2s ease;
+}
+.sun img { width: 100%; height: 100%; display: block; }
+.sun:hover { transform: scale(1.05) rotate(-3deg); }
+/* 뱉을 때 움찔 (오므렸다가 크게) */
+.spit { animation: spit .34s ease; }
+@keyframes spit { 30% { transform: scale(.9); } 65% { transform: scale(1.12) rotate(4deg); } 100% { transform: scale(1); } }
+
+/* 쏟아진 사진들 (화면 좌표) */
+.pile { position: absolute; inset: 0; }
+.shot {
+  position: absolute; padding: 0; border: none; background: none; cursor: zoom-in; /* 흰 테두리 없이 사진만 (사장님 요청) */
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35);
+  transform: rotate(var(--r));
+  animation: fly .7s cubic-bezier(.2, .8, .3, 1) both; /* 튕김 없이 떨어질 자리에 바로 멈춤 (사장님 요청) */
+}
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+/* 해님 입(작게) → 떨어질 자리로 한 번에 쭉 (중간에 솟는 단계 없이, 사장님 "한 스텝으로") */
+@keyframes fly {
+  from { transform: translate(var(--dx), var(--dy)) rotate(0deg) scale(.12); }
+  to   { transform: rotate(var(--r)); }
+}
+
+/* 왼쪽 위 돌아가기 (하늘 위라 흰색 + 그림자) */
+.back {
+  position: absolute; top: 14px; left: 16px; z-index: 5;
+  background: none; border: none; font-size: 30px; color: #fff; cursor: pointer;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+}
+
+/* 크게 보기 */
+.zoomImg {
+  max-width: 94vw; max-height: 88vh; width: auto; height: auto; display: block; cursor: default;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}

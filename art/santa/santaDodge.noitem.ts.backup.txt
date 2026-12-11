@@ -1,0 +1,94 @@
+// ── 산타 게임: 우주 구조 규칙 (그림은 santaDraw.ts drawDodge, 화면은 SantaGame.tsx Dodge) ── 2026-11-27 사장님
+// 손님 = UFO(유리 돔 안에 찍은 얼굴). 사방에서 날아오는 별을 피하면서, 하나둘 우주를 떠다니며 나오는 1~4호기에게 닿으면 내 UFO로 빨려 들어와 탐
+// → 네 명 다 태우고 오른쪽 위 지구로 가면 성공 → 직원의 특별 랜덤 바이츠. 별에 맞으면 실패(다시)
+// (그 전 = 졸라맨이 직원을 줄줄이 데려가 오른쪽 위 로켓에 태우기 art/santa/*.rocket.* · 오래 버티기 + 코인 미로 *.withmaze.*)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const AW = 360, AH = 480;          // 판 크기 (화면에 맞춰 늘리고 줄임)
+export const U = 56;                      // 떠다니는 직원(졸라맨) 키 (판 단위)
+export const UFO = 64;                    // 내 UFO 너비 (판 단위). 돔(얼굴)은 너비의 0.6 (2026-11-27 "머리 더 크게, 우주선 좀 작게")
+export const STAFF = 4;                   // 구할 직원 수 (1~4호기)
+export const EARTH = { x: AW - 62, y: 66, r: 46 }; // 지구 자리 (오른쪽 위) · 크기
+const SPEED = 175;                        // UFO 빠르기 (방향키, 1초에 판 단위)
+const DOT_GAP = [0.6, 0.2];               // 별이 나오는 간격 (처음 · 가장 빠를 때, 초)
+const DOT_SPEED = [100, 200];             // 별 빠르기 (처음 · 가장 빠를 때)
+const RAMP = 45;                          // 이 시간(초)에 가장 어려워짐
+const STAFF_AT = [2.5, 7, 12, 17];        // 1~4호기가 나오는 때 (초)
+const R_DOT = 4, R_GRAB = 40;             // 별 크기 · 직원에게 닿는 거리 (UFO 가운데에서)
+export const RIDE = 0.55;                 // 직원이 UFO로 빨려 들어오는 시간 (초)
+
+export type Dot = { x: number; y: number; vx: number; vy: number };
+// float = 떠다님 · ride = 내 UFO로 빨려 들어오는 중(t) → 다 들어오면 saved 에 더함
+export type Floater = { i: number; x: number; y: number; vx: number; vy: number; a: number; va: number; mode: "float" | "ride"; t: number };
+// ready 움직이기 전 · play 하는 중 · hit 별에 맞음(실패) · win 다 태우고 지구 도착(성공). (x, y) = UFO 가운데
+export type Dodge = {
+  mode: "ready" | "play" | "hit" | "win"; t: number; modeT: number;
+  x: number; y: number; dir: number;    // dir = 마지막으로 움직인 가로 방향 (UFO 살짝 기울이기)
+  dots: Dot[]; floaters: Floater[]; nextDot: number; spawned: number; saved: number[]; // saved = UFO에 탄 직원 (몇 번째)
+  key: { dx: number; dy: number };      // 누르고 있는 방향키
+};
+
+export const newDodge = (): Dodge => ({ mode: "ready", t: 0, modeT: 0, x: 70, y: AH - 70, dir: 0, dots: [], floaters: [], nextDot: 0.8, spawned: 0, saved: [], key: { dx: 0, dy: 0 } });
+const lerp = (a: number, b: number, u: number) => a + (b - a) * Math.min(1, Math.max(0, u));
+export const atEarth = (g: Dodge) => Math.hypot(g.x - EARTH.x, g.y - EARTH.y) < EARTH.r;
+
+// UFO 움직이기 (손가락으로 끈 만큼 · 방향키). 판 밖으로는 못 나감
+export function moveBy(g: Dodge, dx: number, dy: number) {
+  if (g.mode === "hit" || g.mode === "win") return;
+  if (g.mode === "ready" && (dx || dy)) { g.mode = "play"; g.modeT = 0; }
+  g.x = Math.min(AW - UFO / 2, Math.max(UFO / 2, g.x + dx));
+  g.y = Math.min(AH - 22, Math.max(UFO * 0.6, g.y + dy)); // 위쪽은 돔 끝까지 판 안에
+  g.dir = dx > 0.3 ? 1 : dx < -0.3 ? -1 : g.dir * 0.9;
+}
+
+// 판 가장자리 아무 데서 (지구 쪽 모서리는 빼고)
+function edge(rnd: () => number) {
+  for (;;) {
+    const s = Math.floor(rnd() * 4), u = rnd();
+    const p = s === 0 ? { x: u * AW, y: -10 } : s === 1 ? { x: AW + 10, y: u * AH } : s === 2 ? { x: u * AW, y: AH + 10 } : { x: -10, y: u * AH };
+    if (Math.hypot(p.x - EARTH.x, p.y - EARTH.y) > EARTH.r * 2.2) return p;
+  }
+}
+
+export function step(g: Dodge, dt: number, rnd: () => number = Math.random) {
+  g.modeT += dt;
+  if (g.mode !== "play") return;
+  g.t += dt;
+  if (g.key.dx || g.key.dy) { const n = Math.hypot(g.key.dx, g.key.dy); moveBy(g, (g.key.dx / n) * SPEED * dt, (g.key.dy / n) * SPEED * dt); }
+  else g.dir *= 0.9;
+  const hard = g.t / RAMP;
+  // 별 만들기: UFO 쪽으로 (조금 빗나가게)
+  g.nextDot -= dt;
+  while (g.nextDot <= 0) {
+    g.nextDot += lerp(DOT_GAP[0], DOT_GAP[1], hard) * (0.7 + rnd() * 0.6);
+    const p = edge(rnd), a = Math.atan2(g.y - p.y, g.x - p.x) + (rnd() - 0.5) * 0.7, v = lerp(DOT_SPEED[0], DOT_SPEED[1], hard) * (0.8 + rnd() * 0.4);
+    g.dots.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v });
+  }
+  for (const d of g.dots) { d.x += d.vx * dt; d.y += d.vy * dt; }
+  g.dots = g.dots.filter((d) => d.x > -20 && d.x < AW + 20 && d.y > -20 && d.y < AH + 20);
+  // 1~4호기: 정해진 때 하나씩 가장자리에서 들어와 판 안을 천천히 떠다님(벽에서 튕김), 빙글빙글
+  while (g.spawned < STAFF && g.t >= STAFF_AT[g.spawned]) {
+    const p = edge(rnd), q = { x: AW * (0.25 + rnd() * 0.5), y: AH * (0.3 + rnd() * 0.5) }, a = Math.atan2(q.y - p.y, q.x - p.x), v = 28 + rnd() * 14;
+    g.floaters.push({ i: g.spawned, x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a: rnd() * 6.28, va: (rnd() < 0.5 ? -1 : 1) * (0.7 + rnd() * 0.6), mode: "float", t: 0 });
+    g.spawned++;
+  }
+  for (const f of g.floaters) {
+    f.t += dt;
+    if (f.mode === "float") {
+      f.x += f.vx * dt; f.y += f.vy * dt; f.a += f.va * dt;
+      if (f.t > 3) { // 다 들어온 뒤엔 판 안에서 튕김
+        if (f.x < 30 || f.x > AW - 30) { f.vx = -f.vx; f.x = Math.min(AW - 30, Math.max(30, f.x)); }
+        if (f.y < 40 || f.y > AH - 40) { f.vy = -f.vy; f.y = Math.min(AH - 40, Math.max(40, f.y)); }
+      }
+      if (Math.hypot(f.x - g.x, f.y - g.y) < R_GRAB) { f.mode = "ride"; f.t = 0; } // UFO가 닿으면 빨려 들어옴
+    } else { // ride: UFO 쪽으로 빨려 들어감 → RIDE 초 뒤 탐
+      const k = Math.min(1, dt * 9); f.x += (g.x - f.x) * k; f.y += (g.y - f.y) * k; f.a += dt * 8;
+      if (f.t > RIDE) { g.saved.push(f.i); f.t = -99; }
+    }
+  }
+  g.floaters = g.floaters.filter((f) => f.t > -50);
+  // 다 태우고 지구에 닿으면 성공
+  if (g.saved.length >= STAFF && atEarth(g)) { g.mode = "win"; g.modeT = 0; return; }
+  // 별에 맞았는지: 큰 돔 + 접시(가운데·양 끝) 동그라미 넷
+  const parts: [number, number, number][] = [[0, -UFO * 0.27, UFO * 0.27], [0, UFO * 0.06, UFO * 0.14], [-UFO * 0.26, UFO * 0.06, UFO * 0.1], [UFO * 0.26, UFO * 0.06, UFO * 0.1]];
+  if (g.dots.some((d) => parts.some(([px, py, r]) => Math.hypot(d.x - (g.x + px), d.y - (g.y + py)) < r + R_DOT))) { g.mode = "hit"; g.modeT = 0; }
+}

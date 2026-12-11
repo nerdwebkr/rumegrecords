@@ -1,0 +1,191 @@
+// ── 산타를 잡아라: 꼬마전구 줄로 가두기 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-26 사장님
+// 무대 = 원래 바 그림(2016×1472) 그대로. 산타가 선반·카운터·직원 머리를 뛰어다니고, 손가락(마우스)으로 전구 줄을 그어 빙 둘러싸면 묶임. 3번 묶으면 잡힘
+// 줄이 산타 몸에 닿으면 끊어짐. 줄이 다가오면 산타가 눈치채고 도망감 → 멈춰서 노래할 때(♪)가 기회
+// (그 전 = 새총 게임, art/santa/*.sling.*.backup.txt)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const NEED = 3;                    // 몇 번 묶어야 잡히는지
+export const TIME = 25;                   // 제한 시간 (초)
+const ROPE = [1550, 1400, 1250];          // 줄 길이: 처음 · 한 번 묶은 뒤 · 두 번 묶은 뒤 (길면 쉬움)
+const NOTICE = [0.26, 0.21, 0.17];        // 줄이 다가오고 나서 눈치채기까지 (초, 길면 쉬움)
+const LAZY = 0.18;                        // 노래하는 중(♪)엔 이만큼 더 늦게 눈치챔
+const SPEED = 270, FASTER = 0.2;          // 산타가 뛰는 빠르기, 묶일 때마다 빨라지는 정도
+const BODY = [15, 31];                    // 줄이 닿으면 끊어지는 몸 크기 (가로 · 세로 반지름, 산타 크기 1 기준. 작으면 쉬움)
+const CLOSE = 95;                         // 줄 끝이 처음 자리에 이만큼 가까워지면 저절로 묶임 (크면 쉬움)
+
+export const W = 2016, H = 1472;
+export const COUNTER = 1160;              // 카운터 앞선 높이
+const SIZE = 2.1;                         // 산타 크기
+export const TIED = 1.05;                 // 묶여서 버둥대는 시간 (그 뒤 빠져나가거나, 세 번째면 잡힘)
+
+// 보이는 범위: tall = 폰 세로, x0~x1 = 보이는 가로(그림 좌표), hud = 묶은 횟수 모자 자리(오른쪽 끝), clock = 남은 시간 전구 줄(왼쪽 끝 · 오른쪽 끝 · 높이)
+export type View = { tall: boolean; x0: number; x1: number; hud: P; clock: [number, number, number] };
+export type P = { x: number; y: number };
+
+// 산타가 다니는 곳: 왼쪽 끝, 오른쪽 끝, 높이 (선반 넷 · 직원 머리 · 카운터 / 컴퓨터만 카운터가 더 길고 턴테이블도)
+type Ledge = [number, number, number];
+const SHELVES: Ledge[] = [[490, 640, 396], [915, 1150, 368], [490, 665, 620], [875, 1080, 562], [860, 910, 772]];
+const ledges = (v: View): Ledge[] => (v.tall ? [...SHELVES, [510, 1230, COUNTER]] : [...SHELVES, [430, 1500, COUNTER], [1745, 1900, 1165]]);
+
+// 산타: run 달리기 · idle 멈춰서 노래 · jump 건너뛰기 · tied 묶임
+export type Santa = {
+  x: number; y: number; s: number; on: number; state: "run" | "idle" | "jump" | "tied"; t: number; dur: number;
+  to: P; from: P; up: number; next: number; flip: boolean; run: number; scared: boolean;
+};
+export type Mode = "ready" | "play" | "caught" | "fail";
+export type Game = {
+  view: View; mode: Mode; t: number; modeT: number; left: number; hits: number; santa: Santa;
+  rope: P[]; len: number; gone: number; holding: boolean; // 긋는 중인 줄 (gone = 딸려 와서 없어진 길이)
+  seen: number; calm: number;                              // 줄을 본 시간 · 도망친 뒤 잠깐 안 보는 시간
+  tie: { loop: P[]; t: number } | null;                    // 조여 드는 줄
+  dead: { pts: P[]; t: number; cut: P | null }[];          // 사라지는 줄 (cut = 끊어진 자리)
+  puff: { x: number; y: number; t: number } | null;        // 빠져나갈 때 "펑"
+};
+
+const START: View = { tall: true, x0: 350, x1: 1390, hud: { x: 1390, y: 130 }, clock: [400, 1340, 200] };
+const body = (s: Santa): P => ({ x: s.x, y: s.y - 42 * s.s });
+export const center = body;
+export function newGame(mode: Mode = "ready", view: View = START): Game {
+  const santa: Santa = { x: 520, y: 396, s: SIZE, on: 0, state: "idle", t: 0, dur: 0.6, to: { x: 520, y: 396 }, from: { x: 520, y: 396 }, up: 0, next: 0, flip: false, run: 0, scared: false };
+  return { view, mode, t: 0, modeT: 0, left: TIME, hits: 0, santa, rope: [], len: 0, gone: 0, holding: false, seen: 0, calm: 0, tie: null, dead: [], puff: null };
+}
+
+// ── 계산 도구 ──
+const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
+// 점 c 에서 선분 ab 까지 거리
+function toSeg(c: P, a: P, b: P) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = dx * dx + dy * dy, u = d ? Math.min(1, Math.max(0, ((c.x - a.x) * dx + (c.y - a.y) * dy) / d)) : 0;
+  return Math.hypot(a.x + dx * u - c.x, a.y + dy * u - c.y);
+}
+// 선분 ab 와 cd 가 만나는 점
+function cross(a: P, b: P, c: P, d: P): P | null {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y }, k = r.x * s.y - r.y * s.x;
+  if (!k) return null;
+  const u = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / k, v = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / k;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { x: a.x + r.x * u, y: a.y + r.y * u } : null;
+}
+// 점이 줄 고리 안에 있는지
+function inside(p: P, loop: P[]) {
+  let yes = false;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const a = loop[i], b = loop[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) yes = !yes;
+  }
+  return yes;
+}
+// 줄 한 도막이 산타 몸(타원)에 닿는지
+function touches(s: Santa, a: P, b: P) {
+  const c = body(s), k = (p: P): P => ({ x: (p.x - c.x) / (BODY[0] * s.s), y: (p.y - c.y) / (BODY[1] * s.s) });
+  return toSeg({ x: 0, y: 0 }, k(a), k(b)) < 1;
+}
+
+// ── 줄 긋기 ──
+export function grab(g: Game, p: P) {
+  if (g.mode !== "play" || g.santa.state === "tied") return;
+  g.holding = true; g.rope = [p]; g.len = 0; g.gone = 0; g.seen = 0;
+}
+function drop(g: Game, cut: P | null = null) { // 줄이 사라짐 (cut = 산타가 끊은 자리)
+  if (g.rope.length > 1) g.dead.push({ pts: g.rope, t: 0, cut });
+  g.rope = []; g.len = 0; g.holding = false; g.seen = 0;
+}
+function closeLoop(g: Game, loop: P[]) {
+  if (!inside(body(g.santa), loop)) return false;
+  g.hits++;
+  g.tie = { loop, t: 0 };
+  g.rope = []; g.len = 0; g.holding = false; g.seen = 0;
+  Object.assign(g.santa, { state: "tied", t: 0, dur: TIED, scared: true });
+  return true;
+}
+export function pullRope(g: Game, p: P) {
+  if (!g.holding || g.mode !== "play") return;
+  const r = g.rope, last = r[r.length - 1], d = dist(last, p);
+  if (d < 9) return;
+  if (touches(g.santa, last, p)) { drop(g, p); return; } // 산타를 건드리면 끊어짐
+  // 앞에 그은 줄과 만나면 = 고리
+  for (let i = r.length - 3; i >= 0; i--) {
+    const x = cross(last, p, r[i], r[i + 1]);
+    if (!x) continue;
+    if (closeLoop(g, [x, ...r.slice(i + 1)])) return;
+    g.dead.push({ pts: [...r, p], t: 0, cut: null }); g.rope = [p]; g.len = 0; g.gone = 0; // 빈 고리: 여기서부터 다시
+    return;
+  }
+  r.push(p); g.len += d;
+  if (g.len > 600 && dist(p, r[0]) < CLOSE && closeLoop(g, [...r])) return;
+  for (const max = ROPE[Math.min(g.hits, 2)]; g.len > max && r.length > 2; ) { const d = dist(r.shift()!, r[0]); g.len -= d; g.gone += d; } // 줄이 모자라면 처음 쪽이 딸려 옴
+}
+export function letGo(g: Game) {
+  if (!g.holding) return;
+  const r = g.rope;
+  if (g.len > 600 && dist(r[r.length - 1], r[0]) < CLOSE * 1.6 && closeLoop(g, [...r])) return; // 거의 다 둘렀으면 묶어 줌
+  drop(g);
+}
+
+// ── 산타 움직임 ──
+function jump(g: Game, on: number, x: number, panic: boolean) {
+  const s = g.santa, to = { x, y: (ledges(g.view)[on] ?? ledges(g.view)[5])[2] }, d = Math.hypot(to.x - s.x, to.y - s.y);
+  Object.assign(s, { state: "jump", t: 0, dur: panic ? 0.22 + d / 1350 : 0.36 + d / 1000, from: { x: s.x, y: s.y }, to, up: 60 + d * 0.12, on, flip: to.x < s.x, scared: panic });
+}
+// 갈 곳 하나 고르기 (지금 있는 곳 빼고, 너무 멀지 않은 데)
+function spots(g: Game, rnd: () => number) {
+  const s = g.santa;
+  return ledges(g.view).flatMap(([a, b, y], on) => (on === s.on ? [] : [{ on, x: a + (b - a) * rnd(), y }])).filter((q) => { const d = Math.hypot(q.x - s.x, q.y - s.y); return d > 180 && d < 900; });
+}
+function wander(g: Game, rnd: () => number) {
+  const s = g.santa, [a, b] = ledges(g.view)[s.on] ?? ledges(g.view)[5], k = rnd(), far = spots(g, rnd);
+  s.scared = false;
+  if (k < 0.34) Object.assign(s, { state: "idle", t: 0, dur: 0.65 + rnd() * 0.5 });                       // 멈춰서 노래
+  else if (k < 0.62 && b - a > 120) { const x = a + (b - a) * rnd(); Object.assign(s, { state: "run", t: 0, to: { x, y: s.y }, flip: x < s.x }); }
+  else if (far.length) { const q = far[Math.floor(rnd() * far.length)]; jump(g, q.on, q.x, false); }
+  else { const x = a + (b - a) * rnd(); Object.assign(s, { state: "run", t: 0, to: { x, y: s.y }, flip: x < s.x }); }
+}
+// 도망: 줄에 안 막힌 쪽으로 (막혔으면 줄을 끊고 나감)
+function flee(g: Game, rnd: () => number) {
+  const s = g.santa, c = body(s), far = spots(g, rnd);
+  if (!far.length) return;
+  const free = far.filter((q) => { const t = { x: q.x, y: q.y - 42 * s.s }; return !g.rope.some((p, i) => i > 0 && cross(c, t, g.rope[i - 1], p)); });
+  const list = free.length ? free : far, q = list[Math.floor(rnd() * list.length)];
+  jump(g, q.on, q.x, true);
+}
+
+const set = (g: Game, m: Mode) => { g.mode = m; g.modeT = 0; drop(g); };
+export function step(g: Game, dt: number, rnd: () => number = Math.random) {
+  g.t += dt; g.modeT += dt;
+  for (const d of g.dead) d.t += dt;
+  g.dead = g.dead.filter((d) => d.t < 0.55);
+  if (g.puff && (g.puff.t += dt) > 0.7) g.puff = null;
+  if (g.tie) g.tie.t += dt;
+  const s = g.santa;
+  s.t += dt; g.calm = Math.max(0, g.calm - dt);
+  if (g.mode === "caught") { if (s.y < COUNTER) s.y = Math.min(COUNTER, s.y + 1500 * dt); return; }
+
+  // 시간
+  if (g.mode === "play" && s.state !== "tied" && (g.left -= dt) <= 0) { g.left = 0; set(g, "fail"); }
+
+  // 움직이기
+  const v = SPEED * (1 + FASTER * g.hits);
+  if (s.state === "tied") {
+    if (s.t < s.dur) return;
+    if (g.hits >= NEED) { set(g, "caught"); return; }
+    g.tie = null; g.puff = { ...body(s), t: 0 }; // 펑! 하고 빠져나감
+    const far = spots(g, rnd), q = far[Math.floor(rnd() * far.length)];
+    if (q) jump(g, q.on, q.x, true); else wander(g, rnd);
+  } else if (s.state === "run") {
+    const d = v * dt, go = s.to.x - s.x;
+    s.run += dt * 12 * (1 + FASTER * g.hits);
+    if (Math.abs(go) <= d) { s.x = s.to.x; wander(g, rnd); } else s.x += Math.sign(go) * d;
+  } else if (s.state === "jump") {
+    const u = Math.min(1, s.t / s.dur);
+    s.x = s.from.x + (s.to.x - s.from.x) * u;
+    s.y = s.from.y + (s.to.y - s.from.y) * u - Math.sin(u * Math.PI) * s.up;
+    if (u >= 1) wander(g, rnd);
+  } else if (s.t >= s.dur) wander(g, rnd);
+
+  if (!g.holding || g.rope.length < 2) return;
+  // 산타가 줄에 부딪히면 끊어짐
+  for (let i = 1; i < g.rope.length; i++) if (touches(s, g.rope[i - 1], g.rope[i])) { drop(g, g.rope[i]); g.calm = 0.5; return; }
+  // 줄이 다가오는 걸 눈치챔
+  if (g.len > 110 && !g.calm && s.state !== "jump") {
+    const c = body(s);
+    if (g.rope.some((p) => dist(p, c) < 430)) g.seen += dt;
+    if (g.seen > NOTICE[Math.min(g.hits, 2)] + (s.state === "idle" ? LAZY : 0)) { g.seen = 0; g.calm = 0.6; flee(g, rnd); }
+  }
+}

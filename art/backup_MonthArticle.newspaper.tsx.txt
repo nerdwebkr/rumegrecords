@@ -1,0 +1,198 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { MONTHS, type MonthIssue } from "./monthData";
+import type { Whisky } from "./whiskyData";
+import news from "./RumegNews.module.css";
+import styles from "./MonthArticle.module.css";
+
+// ── [속보] 이달의 술과 바이츠 (2026-11-25 사장님: 루멕 신문 1면 기사 모양으로) ──
+// 술 메뉴 첫 화면(Ruumeg) 세 번째 기사에서 열림. 격자·글씨 모양은 루멕 신문(RumegNews.module.css) 것을 같이 씀
+// 왼쪽 = 네이버 블로그처럼 카테고리 (전체보기 · 해마다 · 달마다), 좁은 화면은 오른쪽 위 "카테고리 ▾" → 펼침 (2026-11-25)
+// 달마다 쌓이는 내용 = monthData.ts
+
+const INSTAGRAM_URL = "https://www.instagram.com/rumeg.records/";
+const EN_MONTH = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+// 동그라미 화살표 (신문과 같은 모양)
+function Arrow() {
+  return (
+    <svg viewBox="0 0 40 40" className={news.arrowIcon} aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 20h15M21 13.5l6.5 6.5-6.5 6.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const part = (it: MonthIssue) => { const [y, m] = it.month.split("-").map(Number); return { y, m, dot: `${y}.${String(m).padStart(2, "0")}` }; };
+
+export default function MonthArticle({ view, onView, find, onPick }: {
+  view: string;                                   // 보고 있는 달 "2026-11" ("all" = 전체보기)
+  onView: (key: string) => void;
+  find: (id: string) => Whisky | undefined;       // 술 id → 술
+  onPick: (w: Whisky) => void;                    // 술 정보 창 열기
+}) {
+  const [listOpen, setListOpen] = useState(false); // 좁은 화면: 카테고리 펼침
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const issue = MONTHS.find((x) => x.month === view) ?? MONTHS[0];
+  const years = [...new Set(MONTHS.map((x) => part(x).y))];
+  const go = (key: string) => { onView(key); setListOpen(false); scrollRef.current?.scrollTo({ top: 0 }); };
+  return (
+    <div className={styles.wrap}>
+      {/* 좁은 화면 오른쪽 위 */}
+      <button type="button" className={styles.listBtn} aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>카테고리 {listOpen ? "▴" : "▾"}</button>
+      <div ref={scrollRef} className={styles.scroll}>
+        <div className={styles.layout}>
+          {/* 카테고리 (네이버 블로그처럼) */}
+          <nav className={`${styles.side} ${listOpen ? styles.sideOpen : ""}`} aria-label="카테고리">
+            <h2>카테고리</h2>
+            <button type="button" className={`${styles.all} ${view === "all" ? styles.now : ""}`} onClick={() => go("all")}>전체보기 <em>({MONTHS.length})</em></button>
+            <p className={styles.cat}>이달의 술과 바이츠 <em>({MONTHS.length})</em></p>
+            {years.map((yy) => {
+              const list = MONTHS.filter((x) => part(x).y === yy);
+              return (
+                <div key={yy}>
+                  <p className={styles.year}><i aria-hidden="true">└</i>{yy}년 <em>({list.length})</em></p>
+                  <ul>
+                    {list.map((x) => (
+                      <li key={x.month}>
+                        <button type="button" className={view === x.month ? styles.now : ""} aria-current={view === x.month ? "page" : undefined} onClick={() => go(x.month)}>
+                          <i aria-hidden="true">└</i>{part(x).m}월 · {find(x.drink)?.name}{x === MONTHS[0] && <b className={styles.fresh}>N</b>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </nav>
+
+          {view === "all" ? (
+            /* 전체보기 = 글 목록 */
+            <section className={styles.posts}>
+              <h1>전체보기 <em>{MONTHS.length}개의 글</em></h1>
+              <ul>
+                {MONTHS.map((x) => (
+                  <li key={x.month}>
+                    <button type="button" onClick={() => go(x.month)}>
+                      <img src={x.bite.photo} alt="" loading="lazy" />
+                      <span><strong>[속보] {part(x).m}월의 술과 바이츠</strong><span>{find(x.drink)?.name}{x.bite.name && ` · ${x.bite.name}`}</span><em>{part(x).dot}</em></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : <Article key={issue.month} issue={issue} drink={find(issue.drink)} onPick={onPick} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 기사 한 편
+function Article({ issue, drink, onPick }: { issue: MonthIssue; drink?: Whisky; onPick: (w: Whisky) => void }) {
+  const drinkRef = useRef<HTMLDivElement>(null);
+  const biteRef = useRef<HTMLDivElement>(null);
+  const { m, dot } = part(issue);
+  const { bite } = issue;
+  if (!drink) return null;
+  const jump = (r: React.RefObject<HTMLDivElement | null>) => r.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 술 설명 네 칸 (없는 건 빼고)
+  // 술 정보 줄 (빈 칸은 안 보임)
+  const facts = ([["지역", drink.region], ["종류", drink.type], ["도수", drink.abv], ["숙성", drink.cask], ["향", drink.nose], ["맛", drink.palate], ["여운", drink.finish]] as [string, string][]).filter(([, v]) => v);
+
+  return (
+    <article className={`${news.paper} ${styles.paper}`}>
+      {/* 종이 귀퉁이 작은 글씨 */}
+      <a className={`${news.corner} ${news.cTL}`} href={INSTAGRAM_URL} target="_blank" rel="noopener">RUMEG.RECORDS<br />ON INSTAGRAM</a>
+      <span className={`${news.corner} ${news.cTR}`}>{String(m).padStart(2, "0")}</span>
+
+      <div className={news.face}>
+        {/* 메뉴 줄: DRINK · BITES 누르면 그 칸으로 내려감 */}
+        <div className={`${news.row} ${news.navRow}`}>
+          <span className={news.navIcon} aria-hidden="true"><i /><i /><i /></span>
+          <span className={news.navCell}>{EN_MONTH[m - 1]}</span>
+          <span className={`${news.navCell} ${news.navWide}`}>{dot}</span>
+          <button type="button" className={news.navCell} onClick={() => jump(drinkRef)}>DRINK</button>
+          <span className={`${news.navCell} ${news.navLogo}`}><img src="/images/news/logo.webp?v=3" alt="Rumeg records" /></span>
+          <button type="button" className={news.navCell} onClick={() => jump(biteRef)}>BITES</button>
+          <span className={`${news.navCell} ${news.navWide}`}>SEOUL STATION</span>
+          <span className={news.navCell}>CAFE &amp; BAR</span>
+          <a className={news.navIcon} href={INSTAGRAM_URL} target="_blank" rel="noopener" aria-label="루멕 인스타그램">↗</a>
+        </div>
+        <div className={`${news.row} ${news.spacer}`} />
+
+        {/* 맨 위 큰 칸: 샌드위치 사진 | 제목 → 아래 두 칸 (소개 | 술 정보 창) */}
+        <div className={`${news.row} ${news.hero}`}>
+          <img className={`${news.heroPhoto} ${styles.monthHero}`} src={bite.photo} alt={bite.name || "이달의 바이츠"} />
+          <div className={news.heroSide}>
+            <div className={`${news.heroMain} ${styles.floatBody}`}>
+              {/* 좁을 때만 보이는 작은 사진 (글이 감쌈, 바이츠 칸과 같은 모양) */}
+              <img className={styles.floatPhoto} src={bite.photo} alt="" />
+              <p className={news.kicker}>THIS MONTH&apos;S DRINK &amp; BITES</p>
+              <h1 className={news.heroTitle}>이달의 술과<br />바이츠</h1>
+              <p className={news.heroQuote}>{m}월의 술, {drink.name}{bite.name && <><br />{m}월의 바이츠, {bite.name}</>}</p>
+              <p className={news.place}>
+                <svg viewBox="0 0 24 24" className={news.pin} aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="currentColor" /></svg>
+                {" "}RUMEG RECORDS, SEOUL STATION
+              </p>
+            </div>
+            <div className={news.heroCells}>
+              <p className={news.small}>{drink.intro}</p>
+              <button type="button" className={news.linkCell} onClick={() => onPick(drink)} aria-label={`${drink.name} 정보 보기`}>
+                <span>{drink.en}<br />{drink.abv && <>{drink.abv}<br /></>}MORE</span>
+                <Arrow />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 01 이달의 술 */}
+        <div ref={drinkRef} className={`${news.row} ${news.sectionHead}`}>
+          <h2 className={news.bigTitle}>THE<br />DRINK</h2>
+          <p className={news.italic}>{drink.name}<br />{drink.region}</p>
+          <p className={news.giantNo} aria-hidden="true">01</p>
+        </div>
+        {/* 01 줄 = 세로 글씨 | 술 사진 | 오른쪽 술 이야기 + 정보 (2026-12-05 사장님 포스터 참고 "술 사진 오른쪽에 술의 정보와 스토리", 바이츠 줄의 거울 모양)
+            좁을 때(폰·반쪽 창) = 사진을 글 칸 왼쪽 위에 띄우고 글이 감쌈 */}
+        <div className={`${news.row} ${styles.drinkRow}`}>
+          <p className={news.vertical} aria-hidden="true">{"RUMEG DRINK ".repeat(16)}</p>
+          <img className={styles.drinkPhoto} src={issue.drinkPhoto} alt={drink.name} loading="lazy" />
+          <div className={`${news.aboutText} ${styles.floatBody}`}>
+            <img className={`${styles.floatPhoto} ${styles.floatLeft}`} src={issue.drinkPhoto} alt="" loading="lazy" />
+            <p className={news.aboutQuote}>이달의 술 : {drink.name}</p>
+            <p className={styles.biteText}>{issue.drinkStory || drink.intro}</p>
+            <dl className={styles.facts}>
+              {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          </div>
+        </div>
+
+        {/* 띠 */}
+        <div className={`${news.row} ${news.strip}`}>
+          {[0, 1].map((k) => <p key={k}><span className={news.star} aria-hidden="true">✱</span><b>RUMEG RECORDS<br />{EN_MONTH[m - 1]}</b><i>{dot}</i></p>)}
+        </div>
+
+        {/* 02 이달의 바이츠 */}
+        <div ref={biteRef} className={`${news.row} ${news.sectionHead}`}>
+          <h2 className={news.bigTitle}>THE<br />BITES</h2>
+          <p className={news.italic}>{m}월의 바이츠</p>
+          <p className={news.giantNo} aria-hidden="true">02</p>
+        </div>
+        {/* 02 줄 = 왼쪽 바이츠 이야기 | 사진 | 세로 글씨 */}
+        <div className={`${news.row} ${styles.biteRow}`}>
+          <div className={`${news.aboutText} ${styles.floatBody}`}>
+            {/* 좁을 때(폰·반쪽 창)만 보이는 작은 사진 = 오른쪽 위에 두고 글이 감싸 흐름 (2026-12-05 사장님 "사진이 글의 4배", 넓을 땐 옆 칸 큰 사진) */}
+            <img className={styles.floatPhoto} src={bite.photo2} alt="" loading="lazy" />
+            <p className={news.aboutQuote}>이달의 바이츠{bite.name && ` : ${bite.name}`}</p>
+            {bite.price && <p className={news.small}><b>{bite.price}</b></p>}
+            {bite.desc && <p className={styles.biteText}>{bite.desc}</p>}
+            {bite.writer && <p className={styles.biteText}>- {bite.writer}</p>}
+          </div>
+          <img className={styles.bitePhoto} src={bite.photo2} alt={bite.name || "이달의 바이츠"} loading="lazy" />
+          <p className={news.vertical} aria-hidden="true">{"RUMEG BITES ".repeat(16)}</p>
+        </div>
+      </div>
+    </article>
+  );
+}

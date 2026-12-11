@@ -1,0 +1,253 @@
+/* ── 루멕 도감 (카드 바인더) ── */
+/* 색: 검은 천 표지 + 빨간 테두리 (사장님이 보여준 포켓몬 도감 바인더처럼), 안쪽은 흰 페이지 + 비닐 포켓 */
+
+/* ── 덮인 도감 (표지) = 낡은 가죽 노트. 장식 그림은 AlbumCover.tsx ── */
+.cover {
+  position: relative; display: block; cursor: pointer; padding: 0; border: none;
+  width: min(64vw, 320px, calc((100svh - 300px) * .7)); aspect-ratio: .7;
+  container-type: inline-size; /* 각인 글씨 크기를 표지 너비 기준(cqw)으로 */
+  border-radius: 8px 16px 16px 8px; /* 책등 쪽(왼쪽)은 덜 둥글게 */
+  background: #4a443e url("/images/album_leather.webp") center / cover;
+  box-shadow:
+    0 18px 40px rgba(0,0,0,.45),            /* 바닥에 지는 그림자 */
+    inset 0 0 22px rgba(0,0,0,.5),          /* 가장자리 어둡게 (손때) */
+    inset 0 0 0 2px rgba(205,195,180,.14);  /* 닳아서 살짝 밝은 모서리 */
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+/* 책등: 왼쪽 접히는 부분 그늘 + 접힌 자리 살짝 밝게 */
+.cover::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.4), rgba(0,0,0,.08) 7%, rgba(255,255,255,.05) 10.5%, transparent 13%);
+}
+.cover:hover, .cover:focus-visible { transform: translateY(-4px); box-shadow: 0 24px 46px rgba(0,0,0,.5), inset 0 0 22px rgba(0,0,0,.5), inset 0 0 0 2px rgba(205,195,180,.14); }
+/* (표지 위 "수상한 수첩을 발견했다.."·카메라 위 "수상한 카메라" 글씨 스타일 .coverHint·.cameraHint 는 2026-11-10 글씨를 다 빼면서 지움) */
+
+/* 사진 표지: 가죽 바탕·네모 그림자 대신 사진 모양(투명 배경) 따라 그림자 */
+.coverPhoto, .coverPhoto:hover, .coverPhoto:focus-visible {
+  aspect-ratio: 760 / 1012; background: none; /* 표지 사진 비율 (album_cover2.webp) */ border-radius: 0; box-shadow: none;
+  filter: drop-shadow(0 16px 22px rgba(0,0,0,.45));
+}
+.coverPhoto::before { content: none; }
+.coverPhoto img { width: 100%; height: 100%; display: block; }
+/* 표지 넘기기 (2026-12-02 사장님 "수첩도 다음 페이지로 넘어가는 애니메이션으로", PhotoAlbum.tsx COVER_MS):
+   표지가 왼쪽(책등)을 축으로 넘어가며 흐려지고, 밑에 깔린 종이(펼친 노트 사진 오른쪽 장)가 드러남 → 펼친 도감 */
+.coverTurning .cover { z-index: 1; transform-origin: left center; animation: coverOpen .75s cubic-bezier(.45, .05, .35, 1) both; pointer-events: none; }
+@keyframes coverOpen {
+  from { transform: perspective(1400px) rotateY(0); opacity: 1; }
+  70%  { opacity: 1; }
+  to   { transform: perspective(1400px) rotateY(-160deg); opacity: 0; }
+}
+.coverUnder {
+  position: absolute; left: 5%; right: 5%; top: 3%; bottom: 3%; z-index: 0;
+  background: #efe6d6 url("/images/binder_open.webp") right center / cover no-repeat;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .35); animation: albumIn .3s ease;
+}
+.coverArt { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* 가죽에 눌러 찍은 글씨: 글자 안은 어둡게, 아래쪽 가장자리만 살짝 밝게 → 움푹 들어간 느낌 */
+.coverStamp {
+  position: absolute; left: 12%; right: 0; bottom: 8%; text-align: center;
+  font-size: 6.4cqw; letter-spacing: .12em; color: rgba(20, 16, 13, .42);
+  text-shadow: 0 1px 0 rgba(255, 245, 230, .12); pointer-events: none;
+}
+
+/* ── 펼친 도감 ── */
+/* 펼친 도감 = 사장님이 준 낡은 펼친 노트 사진 한 장 (public/images/binder_open.webp, 711×448, 원본 art/binder_open_src.png)
+   예전 검은 바인더 + 빨간 테두리 + 고리 그림은 "AI 티" 나서 뺌 (2026-11-02). 사진 속 종이 위에 포켓을 올림
+   사진 속 종이 자리 (711×448 기준): 왼쪽 장 x 55~352, 오른쪽 장 x 362~668, 위아래 y 15~433
+   → 컴퓨터: 사진 전체(두 장). 폰: 사진 오른쪽 절반(오른쪽 장 + 가운데 실 묶음)만 */
+.binder {
+  --bw: min(calc(100vw - 56px), calc((100svh - 250px) * 355.5 / 448)); /* 폰: 절반 사진 너비. 2026-12-02 사장님 "노트 좀만 더 줄이자" + 위에 찾기·✕ 줄 자리 (그 전 100vw - 32px · 100svh - 190px) */
+  position: relative; display: flex; width: var(--bw); aspect-ratio: 355.5 / 448;
+  padding: 4.4% 12.1% 4.4% 1.8%; /* 폰: 오른쪽 장 자리 (% = 너비 기준) */
+  background: #d9c6a3 url("/images/binder_open.webp") right center / 200% 100% no-repeat;
+  filter: drop-shadow(0 16px 26px rgba(0,0,0,.45));
+  animation: albumIn .25s ease;
+}
+.binderWide {
+  --bw: min(calc(100vw - 190px), calc((100svh - 260px) * 711 / 448), 960px); /* 양옆 ‹ › 자리만큼 비움 (2026-11-28, 그 전 100vw - 48px). 2026-12-02 "좀만 더 줄이자" + 위 찾기·✕ 줄 자리 (그 전 100vw - 150px · 100svh - 190px · 1100px) */
+  aspect-ratio: 711 / 448;
+  padding: 2.2% 6.6% 2.2% 7.7%; gap: 1.4%; /* 두 장 자리 (% = 너비 기준) */
+  background-position: center; background-size: 100% 100%;
+}
+@keyframes albumIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 한 페이지 = 사진 속 종이 위 (바탕은 사진 그대로라 투명) */
+.page {
+  position: relative; flex: 1; min-width: 0;
+  padding: 3.5% 3.5% 6%; /* 종이 가장자리 여백 (아래는 페이지 번호 자리). %는 노트 너비 기준. 사진 크게 보이게 8%→3.5% (2026-11-02) */
+}
+.grid {
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+  gap: 3% 4%; height: 100%;
+}
+
+/* 비닐 포켓 한 칸 */
+.pocket {
+  position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: 3px; border: 1px solid rgba(90, 65, 40, .16); /* 낡은 종이 위 얇은 투명 비닐 */
+  background: linear-gradient(160deg, rgba(255,255,255,.32), rgba(255,255,255,.08));
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.18);
+}
+/* 비닐 반사광 (사진 위에 비스듬한 빛) */
+.pocket::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(115deg, rgba(255,255,255,.38) 0 16%, transparent 32% 100%);
+}
+
+/* 칸 번호 No.001: 사진 있으면 왼쪽 위 작게, 빈 칸이면 가운데 흐리게 */
+.no {
+  position: absolute; top: 4px; left: 6px; z-index: 3;
+  font-size: clamp(9px, 1.1vw, 12px); letter-spacing: .04em; color: #8a8178;
+}
+.pocket:not(:has(.card)) .no {
+  top: 50%; left: 0; right: 0; transform: translateY(calc(-50% - clamp(30px, 4.2vw, 50px))); text-align: center; /* 빈 칸: 가운데 + 바로 위 (2026-11-28) */
+  font-size: clamp(12px, 1.8vw, 18px); color: rgba(110, 85, 55, .35); /* 종이에 연하게 */
+}
+
+/* 빈 칸 한가운데 큰 + (번호와 같은 글꼴·색, 마우스 올리면 조금 진하게) → 그 번호로 사진 찍어 등록 (2026-11-28 사장님 "가운데로, 더 많이 크게") */
+.add {
+  position: absolute; left: 50%; top: 50%; z-index: 3; transform: translate(-50%, -50%);
+  padding: 0 14px; border: none; background: none; cursor: pointer; line-height: 1;
+  font-size: clamp(60px, 8.5vw, 104px); color: rgba(110, 85, 55, .35); transition: color .15s ease; /* 이 글꼴(Anton)의 + 는 작게 나와서 글자 크기를 아주 크게 */
+}
+.add:hover, .add:focus-visible { color: rgba(110, 85, 55, .7); }
+
+/* 사장님 모드: 사진 칸 ✕ 옆 ⇄ = 다른 번호로 옮기기 (2026-11-29) */
+.pocket .move { right: 36px; font-size: 15px; } /* .pocket 을 붙여 ✕(.del right 6px) 보다 앞서게 */
+
+/* 포켓 안 폴라로이드 (누르면 크게 보기) */
+.card {
+  height: 94%; aspect-ratio: 54 / 86; padding: 0; border: none; background: none; cursor: zoom-in;
+  box-shadow: 0 1px 3px rgba(0,0,0,.18);
+}
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* 방금 등록한 칸: 두 번 반짝 */
+.fresh { animation: fresh 1.4s ease 2; }
+@keyframes fresh { 50% { box-shadow: inset 0 0 0 3px #e0a24a, 0 0 18px rgba(224, 162, 74, .8); } }
+
+/* 페이지 번호 (아래 가운데) */
+.pageNo {
+  position: absolute; bottom: 3%; left: 0; right: 0; text-align: center;
+  font-size: 11px; color: rgba(110, 85, 55, .55);
+}
+
+
+/* 페이지 넘기기 ‹ 3 / 10 › (도감 아래) */
+/* 도감 + 양옆 ‹ › (2026-11-28 사장님). 컴퓨터 = 도감 바깥, 폰 = 도감 가장자리에 살짝 겹침 */
+.book { position: relative; }
+/* 도감 오른쪽 위 모서리 ✕ = 편지 벽으로 (2026-12-02 사장님, 그 전 화면 왼쪽 위 홈·←) — 모서리에 살짝 걸쳐 둠, 모양은 양옆 ‹ › 와 같은 크림색 동그라미 */
+/* 오른쪽 위 묶음 = 번호 찾기 칸 + ✕ (2026-12-02 사장님 "검색과 X 를 오른쪽 위에 함께 깔끔하게") — 같은 크림색·같은 높이로 나란히 */
+.tools { position: absolute; bottom: calc(100% + 10px); left: 0; right: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; } /* 찾기 = 왼쪽 위 · ✕ = 오른쪽 위 (2026-12-02 사장님 "검색창은 왼쪽 위로", 그 전 = 둘 다 오른쪽 위 나란히) */
+.tools > * { pointer-events: auto; } /* 노트 위 (노트와 안 겹치게, 2026-12-02 사장님 — 그 전 노트 모서리에 걸침 top -14 · right -14) */
+.closeX {
+  position: absolute; top: -14px; right: -14px; z-index: 6; width: 40px; height: 40px; padding: 11px; border: none; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 250, 240, .92); color: #3a2a18; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); transition: background .15s ease;
+}
+.closeX svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.closeX:hover, .closeX:focus-visible { background: #fffaf0; outline: none; }
+@media (max-width: 759px) { .closeX { top: -10px; right: -6px; width: 36px; height: 36px; padding: 10px; } .tools { gap: 6px; } }
+.tools .closeX { position: static; flex: none; }
+/* 2026-12-02 사장님 "검색창과 X 에 뒷 배경 빼고 흰색으로": 크림색 동그라미·칸 없이 흰 글씨·흰 선만 (어두운 바탕 위라 살짝 그림자), 마우스 올리면 옅은 흰 동그라미
+   그 전 = 크림색 바탕 + 갈색 (CSS = art/PhotoAlbum.tools_cream.module.css.backup.txt) */
+.tools .closeX, .tools .closeX:hover, .tools .closeX:focus-visible { background: none; box-shadow: none; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+.tools .closeX:hover, .tools .closeX:focus-visible { background: rgba(255, 255, 255, .14); }
+.tools .find { background: none; box-shadow: none; border-radius: 0; height: 34px; padding: 0 0 0 4px; border-bottom: 1.5px solid rgba(255, 255, 255, .85); } /* 흰 밑줄 (2026-12-02 사장님) */
+.tools .find input { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+.tools .find input::placeholder { color: rgba(255, 255, 255, .75); }
+.tools .find .findMiss::placeholder { color: #ffb3a1; } /* 없는 번호 = 옅은 빨강 (어두운 바탕에서 보이게) */
+.tools .find button { color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+.tools .find button:hover { background: rgba(255, 255, 255, .14); }
+.side {
+  position: absolute; top: 50%; z-index: 5; transform: translateY(-50%);
+  width: 46px; height: 46px; border: none; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 250, 240, .88); color: #3a2a18; font-size: 34px; line-height: 1; padding-bottom: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25); transition: background .15s ease;
+}
+.side:hover:not(:disabled) { background: #fffaf0; }
+.side:disabled { opacity: .3; cursor: default; }
+.sidePrev { left: -60px; }
+.sideNext { right: -60px; }
+@media (max-width: 759px) {
+  .side { width: 38px; height: 38px; font-size: 28px; }
+  .sidePrev { left: -10px; }
+  .sideNext { right: -10px; }
+}
+
+/* 아래 = 페이지 숫자 1 2 3 … 10 (… = 다음 10개) + 도감 번호 찾기 (돋보기) */
+.nav {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; margin-top: 2px;
+  max-width: calc(100vw - 24px); padding: 4px 8px; /* 흰 글씨 · 바탕 띠 없음 (2026-12-02 사장님, 그 전 = 크림색 둥근 띠 rgba(255,250,240,.88) + 갈색 글씨) */
+  color: #fff; font-size: 14px;
+}
+.num {
+  min-width: 28px; height: 28px; padding: 0 4px; border: none; border-radius: 999px; background: none; cursor: pointer;
+  font: inherit; font-size: 14px; line-height: 1; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+.num:hover { background: rgba(255, 255, 255, .14); }
+.numOn, .numOn:hover { background: #fff; color: #3a2a18; text-shadow: none; font-weight: 700; } /* 지금 보는 페이지 = 흰 동그라미 */
+.find {
+  display: flex; align-items: center; height: 40px; padding: 0 6px 0 14px; /* ✕ 와 같은 높이·크림색·그림자, 테두리 없음 (2026-12-02, 그 전 = 숫자 줄 끝 28px 칸 + 얇은 테두리) */
+  border-radius: 999px; background: rgba(255, 250, 240, .92); box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+}
+@media (max-width: 759px) { .find { height: 36px; padding: 0 4px 0 12px; } }
+.find input {
+  width: 52px; border: none; outline: none; background: none; font: inherit; font-size: 14px; color: #3a2a18;
+}
+.find input::placeholder { color: rgba(58, 42, 24, .45); }
+.find .findMiss::placeholder { color: #b5523b; } /* 없는 번호 */
+.find button {
+  display: grid; place-items: center; width: 26px; height: 26px; border: none; border-radius: 50%; background: none; cursor: pointer; color: #3a2a18;
+}
+.find button:hover { background: rgba(58, 42, 24, .08); }
+
+/* 크게 보기 창 아래 번호 */
+.zoomNo {
+  position: absolute; bottom: 18px; left: 0; right: 0; text-align: center;
+  color: #fff; font-size: 22px; letter-spacing: .06em; pointer-events: none;
+}
+
+/* ── 페이지 넘기기 (PhotoAlbum.tsx renderLeaf) ── */
+/* 넘어가는 종이 한 장: 넘기기 시작할 때 잰 페이지 자리에 겹쳐 놓고, 책 가운데(묶은 곳) 쪽 가장자리를 축으로 돌림 */
+.leaf {
+  position: absolute; z-index: 3; transform-style: preserve-3d;
+  animation-timing-function: cubic-bezier(.45, .05, .35, 1); animation-fill-mode: both;
+}
+.face {
+  position: absolute; inset: 0; backface-visibility: hidden; overflow: hidden;
+  box-shadow: 0 0 14px rgba(40, 25, 10, .28); /* 들린 종이 그림자 */
+}
+.faceBack { transform: rotateY(180deg); }
+/* 넘어가는 종이 위 페이지: 배경 노트 사진의 같은 자리를 오려 붙여서 종이처럼 보이게 (자리·크기는 tsx 에서) */
+.pageFace {
+  position: absolute; inset: 0;
+  background-image: url("/images/binder_open.webp"); background-repeat: no-repeat;
+}
+/* 넘어가는 동안 종이가 세워질수록 어두워짐 (빛 덜 받는 느낌) */
+.shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(60, 40, 20, .35), rgba(60, 40, 20, 0) 60%);
+  opacity: 0; animation: shade 700ms ease both; /* 시간 = PhotoAlbum.tsx FLIP_MS */
+}
+@keyframes shade { 50% { opacity: 1; } }
+
+/* 컴퓨터 다음: 오른쪽 장이 왼쪽 가장자리를 축으로 왼쪽으로 / 이전: 왼쪽 장이 오른쪽 가장자리를 축으로 오른쪽으로 */
+.turnNext { transform-origin: left center; animation-name: turnNext; }
+.turnPrev { transform-origin: right center; animation-name: turnPrev; }
+@keyframes turnNext { from { transform: perspective(1800px) rotateY(0); } to { transform: perspective(1800px) rotateY(-180deg); } }
+@keyframes turnPrev { from { transform: perspective(1800px) rotateY(0); } to { transform: perspective(1800px) rotateY(180deg); } }
+
+/* 폰 (한 장): 다음 = 지금 장이 왼쪽(묶은 곳)으로 넘어가며 사라짐 / 이전 = 이전 장이 왼쪽에서 넘어와 덮음 */
+.turnAway { transform-origin: left center; animation-name: turnAway; }
+.turnBack { transform-origin: left center; animation-name: turnBack; }
+@keyframes turnAway {
+  from { transform: perspective(1400px) rotateY(0); opacity: 1; }
+  70%  { opacity: 1; }
+  to   { transform: perspective(1400px) rotateY(-160deg); opacity: 0; }
+}
+@keyframes turnBack {
+  from { transform: perspective(1400px) rotateY(-160deg); opacity: 0; }
+  30%  { opacity: 1; }
+  to   { transform: perspective(1400px) rotateY(0); opacity: 1; }
+}

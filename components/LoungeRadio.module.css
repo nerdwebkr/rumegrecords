@@ -1,0 +1,17 @@
+/* ── 불 끄면 나타나는 하얀 선 라디오 (LoungeRadio.tsx) ── 불이 켜져 있을 땐 안 보이고 안 눌림 */
+.radio { transform-origin: 50% 100%; opacity: 0; visibility: hidden; pointer-events: none; transition: transform .15s ease, opacity .2s ease, visibility 0s .2s; }
+/* 라디오 = 이스터에그 (2026-12-04 사장님 "라디오도 호버 안 되게, 링크는 그대로"): 커서 올려도 안 커지고 손가락 모양 없음, 누르면 유튜브 채널 그대로 */
+.radio:hover, .radio.on:hover { transform: none; }
+.on { opacity: 1; visibility: visible; pointer-events: auto; transition: transform .15s ease, opacity .6s ease .15s, visibility 0s; animation: appear .6s ease; }
+@keyframes appear { from { opacity: 0; } }
+.body { position: absolute; inset: 0; }
+
+/* 버튼: 절반 전체가 눌리고, 누르면 버튼 그림만 아래로 쏙 → 손을 떼면 통 튀어나옴 */
+.key { position: absolute; top: 0; bottom: 0; left: 0; width: 50%; border: 0; padding: 0; background: none; cursor: default; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.right { left: 50%; }
+.key:focus-visible { outline: 2px dashed #f7f2e6; outline-offset: 2px; }
+.radio .key img { position: absolute; top: 0; left: 0; width: 200%; height: 100%; max-width: none; pointer-events: none; transition: transform .2s cubic-bezier(.3, 2.2, .5, 1); }
+.radio .right img { left: -100%; }
+.radio .key:active img, .radio .down img { transform: translateY(5%); transition: transform .05s ease-out; }
+
+/* 음악이 나오는 동안 들썩 + 음표(.playing)는 2026-12-04 최적화 때 뺌 — 라디오가 유튜브 링크가 되어 안 씀 (예전 방식 = docs/history.md) */

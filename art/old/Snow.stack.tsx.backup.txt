@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { PHONE_MODE } from "@/app/main/phoneMode";
+import styles from "./Snow.module.css";
+
+// ── 바 창밖에 내리는 눈 (불 끄면, 2026-11-25 사장님) ──
+// 바 그림(2016×1472) 안 창 모양대로 오려서, 커피머신·턴테이블을 안 가림. 손그림처럼 크기가 들쭉날쭉한 하얀 점 + 중간중간 결정 모양 눈
+// (눈 쌓인 트리 두 그루는 사장님이 별로라고 해서 뺌 — 그리는 법은 art/trees.js 에 남김)
+const SCENE = { w: 2016, h: 1472 };
+// 창 모양 (그림 좌표): 창틀 윗선 → 오른쪽 세로선 → 턴테이블 판 가장자리 → 커피머신 → 왼쪽 세로선
+const WINDOW: [number, number][] = [
+  [1391, 363], [1440, 376], [1500, 389], [1572, 401], [1640, 418], [1760, 446], [1880, 473], [1962, 489], [1966, 498], [1972, 640], [1980, 800], [1985, 900], [1988, 1130],
+  [1930, 1092], [1860, 1044], [1810, 1012], [1735, 988], [1700, 950], [1652, 905], [1630, 868], [1600, 850], [1592, 790], [1592, 710], [1596, 655], [1586, 668], [1570, 645], [1520, 616], [1450, 588],
+  [1436, 540], [1421, 478],
+];
+// 폰 세로 무대(1080×1920, art/phone.js)의 창 모양: 창틀 윗선 → 오른쪽 세로선 → 턴테이블 판 가장자리 → DJ 부스 옆 → 왼쪽 선
+const WINDOW_PHONE: [number, number][] = [
+  [730, 716], [757, 723], [791, 730], [831, 737], [869, 746], [937, 762], [1004, 777], [1050, 786], [1052, 791], [1055, 871], [1060, 960], [1063, 1016], [1066, 1300],
+  [1036, 1322], [930, 1252], [836, 1232], [752, 1204], [742, 1120], [740, 900], [752, 815], [747, 780],
+];
+const shape = (pts: [number, number][], w: number, h: number) => {
+  const X0 = Math.min(...pts.map((p) => p[0])), X1 = Math.max(...pts.map((p) => p[0])), Y0 = Math.min(...pts.map((p) => p[1])), Y1 = Math.max(...pts.map((p) => p[1]));
+  const BW = X1 - X0, BH = Y1 - Y0;
+  return {
+    BW, BH, box: { left: `${(X0 / w) * 100}%`, top: `${(Y0 / h) * 100}%`, width: `${(BW / w) * 100}%`, height: `${(BH / h) * 100}%` },
+    clip: `polygon(${pts.map(([x, y]) => `${(((x - X0) / BW) * 100).toFixed(2)}% ${(((y - Y0) / BH) * 100).toFixed(2)}%`).join(", ")})`,
+  };
+};
+const WIDE = shape(WINDOW, SCENE.w, SCENE.h), TALL = shape(WINDOW_PHONE, 1080, 1920);
+const COUNT = 110, CRYSTALS = 14; // 점 눈 · 결정 모양 눈 개수
+
+export default function Snow({ on }: { on: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  // 폰 세로인지 (폰을 돌리면 바뀜)
+  const [tall, setTall] = useState(false);
+  useEffect(() => {
+    if (PHONE_MODE !== "stack") return; // 세로용 창은 stack 배치에서만
+    const mq = matchMedia("(orientation: portrait)"), change = () => setTall(mq.matches);
+    change();
+    mq.addEventListener("change", change);
+    return () => mq.removeEventListener("change", change);
+  }, []);
+  const { BW, BH, box, clip } = tall ? TALL : WIDE;
+
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!on || !cv || !ctx) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // 움직임 줄이기 = 멈춘 눈
+    // 눈송이: 자리(그림 좌표) · 크기 · 떨어지는 속도 · 흔들림. 큰 눈송이일수록 가까이 있는 거라 빨리 떨어짐
+    const flakes = Array.from({ length: COUNT }, () => {
+      const near = Math.random() ** 1.6;
+      return { x: Math.random() * BW, y: Math.random() * BH, r: 2 + near * 4.6, v: 34 + near * 62, sway: 6 + Math.random() * 16, f: 0.4 + Math.random() * 0.7, p: Math.random() * 7, sq: 0.8 + Math.random() * 0.4, a: 0.55 + near * 0.45 };
+    });
+    // 결정 모양 눈: 여섯 가지 + 가지마다 잔가지, 천천히 돌면서 떨어짐. 손으로 그은 것처럼 가지 길이·각도가 조금씩 다름
+    const crystals = Array.from({ length: CRYSTALS }, (_, i) => {
+      const R = 11 + Math.random() * 10;
+      return {
+        x: ((i + Math.random()) / CRYSTALS) * BW, y: Math.random() * BH, R, v: 22 + R * 1.5, sway: 10 + Math.random() * 18, f: 0.3 + Math.random() * 0.5, p: Math.random() * 7,
+        turn: (Math.random() - 0.5) * 0.9, w: 1.9 + R * 0.05, a: 0.8 + Math.random() * 0.2,
+        arms: Array.from({ length: 6 }, (_, k) => ({ a: (k * Math.PI) / 3 + (Math.random() - 0.5) * 0.14, l: 0.9 + Math.random() * 0.18, b: 0.5 + Math.random() * 0.14, t: 0.3 + Math.random() * 0.1 })),
+      };
+    });
+    const drawCrystal = (s: (typeof crystals)[number], t: number) => {
+      ctx.save();
+      ctx.translate(s.x + Math.sin(t * s.f + s.p) * s.sway, s.y);
+      ctx.rotate(s.p + t * s.turn);
+      ctx.globalAlpha = s.a; ctx.lineWidth = s.w; ctx.lineCap = "round";
+      ctx.beginPath();
+      for (const m of s.arms) {
+        const L = s.R * m.l, c = Math.cos(m.a), n = Math.sin(m.a);
+        ctx.moveTo(0, 0); ctx.lineTo(c * L, n * L);
+        for (const sd of [-1, 1]) { ctx.moveTo(c * L * m.b, n * L * m.b); ctx.lineTo(c * L * m.b + Math.cos(m.a + sd * 0.95) * L * m.t, n * L * m.b + Math.sin(m.a + sd * 0.95) * L * m.t); }
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+    let scale = 1, raf = 0, last = performance.now(), seen = true;
+    const draw = (t: number) => {
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, BW, BH);
+      ctx.fillStyle = "#f7f2e6";
+      for (const s of flakes) {
+        ctx.globalAlpha = s.a;
+        ctx.beginPath();
+        ctx.ellipse(s.x + Math.sin(t * s.f + s.p) * s.sway, s.y, s.r, s.r * s.sq, s.p, 0, Math.PI * 2); // 살짝 찌그러진 동그라미
+        ctx.fill();
+      }
+      ctx.strokeStyle = "#f7f2e6";
+      for (const s of crystals) drawCrystal(s, t);
+    };
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.06, (now - last) / 1000); last = now;
+      for (const s of flakes) {
+        s.y += s.v * dt; s.x -= s.v * 0.12 * dt; // 왼쪽으로 조금 비스듬히
+        if (s.y > BH + 8) { s.y = -8; s.x = Math.random() * BW * 1.1; }
+        if (s.x < -24) s.x += BW + 48;
+      }
+      for (const s of crystals) {
+        s.y += s.v * dt; s.x -= s.v * 0.08 * dt;
+        if (s.y > BH + 24) { s.y = -24; s.x = Math.random() * BW * 1.05; }
+        if (s.x < -30) s.x += BW + 60;
+      }
+      draw(now / 1000);
+    };
+    const start = () => { cancelAnimationFrame(raf); if (!calm && seen) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    // 화면 크기에 맞춰 선명하게
+    const size = () => { const w = cv.clientWidth, d = Math.min(devicePixelRatio || 1, 2); if (!w) return; cv.width = Math.round(w * d); cv.height = Math.round(cv.clientHeight * d); scale = cv.width / BW; draw(performance.now() / 1000); };
+    const ro = new ResizeObserver(size); ro.observe(cv); size();
+    // 라운지를 보고 있을 땐 쉬기 (바가 화면에 보일 때만 움직임)
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; start(); }); io.observe(cv);
+    start();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
+  }, [on, BW, BH]);
+
+  return (
+    <div aria-hidden="true" className={`${styles.snow} ${on ? styles.on : ""}`}
+      style={{ ...box, clipPath: clip }}>
+      <canvas ref={ref} />
+    </div>
+  );
+}

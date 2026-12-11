@@ -1,0 +1,145 @@
+// 폰 세로: 가게 한눈에 보기 ↔ 다가가기 (2026-11-25 사장님 — "그림이 유지되면서 확대하고 찾는 느낌")
+// 라운지·바 원래 그림이 위아래로 한 화면에 들어 있고(page.tsx .world), 이 파일이 그걸 통째로 확대·이동함
+//   한눈에 보기: 빈 곳이나 작은 물건을 누르면 그쪽으로 다가감 / 큰 물건은 바로 열림(page.tsx 가 하던 대로)
+//   다가간 상태: 밀어서 둘러보기, 두 손가락으로 확대·축소, 물건을 누르면 열림
+//   뒤로가기 = 가게 전체로 (다가갈 때 기록 한 칸 — history.state.look)
+import { useCallback, useEffect, useRef, useState } from "react";
+import { keep, kept } from "./keep";
+
+export type Cam = { x: number; y: number; z: number }; // 화면 가운데에 오는 자리(0~1) · 확대
+const HOME: Cam = { x: 0.5, y: 0.5, z: 1 };
+const NEAR = 2.4, MAX = 3.6; // 다가갔을 때 확대 · 최대 확대
+const SMALL = ["lantern", "radio", "frame_main", "cake", "cup", "gift"]; // 한눈에 보기에서 바로 안 열리고 다가가는 작은 물건
+
+export function useLook(mode: boolean) {
+  const pano = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null);
+  const cam = useRef<Cam>(HOME);
+  const [near, setNear] = useState(false); // 다가간 상태 ("전체 보기" 버튼용)
+  const on = useCallback(() => mode && matchMedia("(orientation: portrait)").matches, [mode]);
+
+  // 카메라 자리로 그림 옮기기 (그림 밖이 안 보이게 막음)
+  const show = useCallback((c: Cam, ms = 0) => {
+    const p = pano.current, w = world.current;
+    if (!p || !w) return;
+    if (!on()) { w.style.transform = w.style.transition = ""; return; }
+    const z = Math.min(MAX, Math.max(1, c.z)), half = 0.5 / z;
+    const x = Math.min(1 - half, Math.max(half, c.x)), y = Math.min(1 - half, Math.max(half, c.y));
+    cam.current = { x, y, z };
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    w.style.transition = ms && !calm ? `transform ${ms}ms cubic-bezier(.3, .75, .25, 1)` : "none";
+    w.style.transform = z === 1 ? "" : `translate(${(0.5 - x * z) * p.clientWidth}px, ${(0.5 - y * z) * p.clientHeight}px) scale(${z})`;
+    setNear(z > 1.02);
+  }, [on]);
+
+  // 다가가기: 처음이면 뒤로가기 기록 한 칸, 이미 다가간 상태면 그 칸만 고침
+  const approach = useCallback((c: Cam) => {
+    show(c, 520);
+    const look = cam.current;
+    if (history.state?.look) keep({ look });
+    else history.pushState({ ...history.state, look }, "");
+  }, [show]);
+  // 가게 전체로
+  const out = useCallback(() => {
+    if (history.state?.look) history.back(); // → popstate 가 물러나게 함
+    else show(HOME, 420);
+  }, [show]);
+
+  // 뒤로가기·새로고침·폰 돌리기
+  useEffect(() => {
+    if (!mode) return;
+    show(kept<Cam>("look") ?? HOME);
+    const pop = () => show(history.state?.look ?? HOME, history.state?.rumegScreen ? 0 : 420);
+    const turn = () => show(cam.current);
+    window.addEventListener("popstate", pop);
+    window.addEventListener("resize", turn);
+    return () => { window.removeEventListener("popstate", pop); window.removeEventListener("resize", turn); };
+  }, [mode, show]);
+
+  // ── 손가락 ──
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef({ moved: false, last: [] as { x: number; y: number; t: number }[], dist: 0, raf: 0 });
+
+  useEffect(() => {
+    if (!mode) return;
+    const p = pano.current;
+    if (!p) return;
+    const f = fingers.current, d = drag.current;
+    const down = (e: PointerEvent) => {
+      if (!on()) return;
+      cancelAnimationFrame(d.raf);
+      if (f.size === 0) { d.moved = false; d.last = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }]; }
+      f.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (f.size === 2) { const [a, b] = [...f.values()]; d.dist = Math.hypot(a.x - b.x, a.y - b.y); d.moved = true; }
+    };
+    const move = (e: PointerEvent) => {
+      const was = f.get(e.pointerId);
+      if (!was || !on()) return;
+      const W = p.clientWidth, H = p.clientHeight, c = cam.current;
+      if (f.size === 2) { // 두 손가락: 손가락 사이 자리를 중심으로 확대·축소
+        f.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const [a, b] = [...f.values()], dist = Math.hypot(a.x - b.x, a.y - b.y), z = Math.min(MAX, Math.max(1, (c.z * dist) / (d.dist || dist)));
+        const mx = (a.x + b.x) / 2 / W - 0.5, my = (a.y + b.y) / 2 / H - 0.5;
+        show({ x: c.x + mx / c.z - mx / z, y: c.y + my / c.z - my / z, z });
+        d.dist = dist;
+        return;
+      }
+      const first = d.last[0] ?? was;
+      if (!d.moved && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 9) return; // 살짝 흔들린 건 누르기로 침
+      d.moved = true;
+      f.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (c.z > 1) show({ x: c.x - (e.clientX - was.x) / W / c.z, y: c.y - (e.clientY - was.y) / H / c.z, z: c.z });
+      d.last.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+      if (d.last.length > 6) d.last.shift();
+    };
+    const up = (e: PointerEvent) => {
+      if (!f.delete(e.pointerId) || !on() || f.size || !d.moved) return;
+      const c = cam.current;
+      if (c.z < 1.25) { if (c.z > 1 || history.state?.look) out(); if (!history.state?.look) show(HOME, 250); return; } // 거의 다 줄였으면 가게 전체로
+      // 미끄러지듯 멈춤
+      const a = d.last[0], b = d.last[d.last.length - 1], dt = Math.max(16, b.t - a.t), W = p.clientWidth, H = p.clientHeight;
+      let vx = e.timeStamp - b.t > 80 ? 0 : (b.x - a.x) / dt, vy = e.timeStamp - b.t > 80 ? 0 : (b.y - a.y) / dt, t0 = performance.now();
+      const save = () => { if (history.state?.look) keep({ look: cam.current }); else history.pushState({ ...history.state, look: cam.current }, ""); };
+      const glide = (now: number) => {
+        const s = Math.min(40, now - t0); t0 = now;
+        vx *= 0.94 ** (s / 16); vy *= 0.94 ** (s / 16);
+        if (Math.hypot(vx, vy) < 0.02) return save();
+        show({ x: cam.current.x - (vx * s) / W / cam.current.z, y: cam.current.y - (vy * s) / H / cam.current.z, z: cam.current.z });
+        d.raf = requestAnimationFrame(glide);
+      };
+      d.raf = requestAnimationFrame(glide);
+    };
+    // 누르기 (물건의 원래 누르기보다 먼저 봄)
+    const click = (e: MouseEvent) => {
+      if (!on()) return;
+      const stop = () => { e.stopPropagation(); e.preventDefault(); };
+      if (d.moved) { d.moved = false; return stop(); } // 밀다가 손을 뗀 것
+      const id = (e.target as Element).closest?.<HTMLElement>("[data-id]")?.dataset.id;
+      if (cam.current.z > 1.02) return;                // 다가간 상태: 물건이면 그대로 열림
+      if (id && !SMALL.includes(id)) return;           // 큰 물건: 바로 열림
+      stop();
+      const r = p.getBoundingClientRect(), o = id ? (e.target as Element).closest("[data-id]")!.getBoundingClientRect() : null;
+      const to: Cam = o ? { x: (o.x + o.width / 2 - r.x) / r.width, y: (o.y + o.height / 2 - r.y) / r.height, z: Math.min(3.4, Math.max(NEAR, (r.width * 0.34) / o.width)) }
+        : { x: (e.clientX - r.x) / r.width, y: (e.clientY - r.y) / r.height, z: NEAR };
+      // 그 장면(라운지·바)이 화면에 꽉 차게 위아래를 맞춤 (아래가 텅 비지 않게)
+      const scenes = [...(world.current?.children ?? [])].map((s) => { const q = s.getBoundingClientRect(); return { top: (q.y - r.y) / r.height, h: q.height / r.height }; });
+      const s = scenes.sort((m, n) => Math.abs(m.top + m.h / 2 - to.y) - Math.abs(n.top + n.h / 2 - to.y))[0], half = 0.5 / to.z;
+      if (s) to.y = s.h >= half * 2 ? Math.min(s.top + s.h - half, Math.max(s.top + half, to.y)) : s.top + s.h / 2;
+      approach(to);
+    };
+    p.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    p.addEventListener("click", click, true);
+    return () => {
+      cancelAnimationFrame(d.raf);
+      p.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      p.removeEventListener("click", click, true);
+    };
+  }, [mode, on, show, approach, out]);
+
+  return { pano, world, near, out };
+}

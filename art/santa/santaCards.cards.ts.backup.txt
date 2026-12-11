@@ -1,0 +1,57 @@
+// ── 산타를 잡아라: 짝 맞추기 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-26 사장님 "깜빡 너무 어려워 → 1번 짝 맞추기"
+// 엎어 놓은 카드(뒷면 = LP판)를 두 장씩 뒤집어 같은 그림 찾기. 앞면 = 사장님 바 그림 조각. 마지막 짝 = 산타
+// 틀려도 다시 덮일 뿐, 시간 제한·실패 없음 (바이츠는 무조건 줌)
+// (그 전 = 깜빡 art/santa/*.blink.*, 가두기 *.lasso.*, 새총 *.sling.*, 달리기 *.run.*)
+export const PAIRS = 6;                   // 몇 짝인지 (카드 = 두 배. 6짝 = 12장, 4짝이면 아주 쉬움, 8짝이면 조금 어려움)
+export const PEEK = 0.9;                  // 틀린 두 장을 보여 주는 시간 (초). 그 사이 다른 카드를 누르면 바로 덮임
+export const GIFT_AT = 5;                 // 산타가 들키고 나서 쿠폰이 상자에서 올라오기까지 (초)
+
+export const W = 2016, H = 1472;          // 바 그림 크기
+export const BOX = { x: 588, y: 1162 };   // 산타가 카운터에 올려놓는 상자 자리 (아래 가운데)
+export type Rect = [number, number, number, number]; // 왼쪽, 위, 너비, 높이 (바 그림 좌표)
+
+// ── 카드 앞면 그림 ── part = 바 그림 조각 이름(public/images/page2 · xmas), rect = 그 안의 어느 자리(없으면 통째로)
+// 판마다 이 중 (PAIRS - 1)개를 골라 씀. 바 그림 자리를 바꾸면 rect 도 다시 재기
+export type Face = { id: string; name: string; part?: string; rect?: Rect };
+export const FACES: Face[] = [
+  { id: "bottle", name: "위스키 병", part: "shelf_3", rect: [1104, 220, 78, 146] },
+  { id: "cake", name: "케이크", part: "cake" },
+  { id: "cup", name: "커피 잔", part: "cup" },
+  { id: "staff", name: "직원", part: "staff", rect: [770, 640, 240, 300] },
+  { id: "wreath", name: "리스", part: "bar_wreath" },
+  { id: "candle", name: "초", part: "bar_candle" },
+  { id: "gift", name: "선물 상자", part: "bar_gift" },
+  { id: "cone", name: "솔방울", part: "bar_cone" },
+  { id: "ball", name: "오너먼트", part: "bar_ball" },
+  { id: "star", name: "별", part: "bar_star2" },
+];
+export const SANTA: Face = { id: "santa", name: "산타" }; // 먹선으로 그림 (santaDraw.ts drawFace)
+
+// face = 아직 한 번도 안 뒤집었으면 null, open = 앞면이 보임, done = 짝을 찾음
+export type Card = { face: Face | null; open: boolean; done: boolean };
+export type Deck = { cards: Card[]; bag: Face[]; peek: number[] }; // bag = 아직 안 나온 그림들, peek = 틀려서 잠깐 보여 주는 두 장
+
+const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+export function newDeck(): Deck {
+  const faces = shuffle([...FACES]).slice(0, PAIRS - 1);
+  return { cards: Array.from({ length: PAIRS * 2 }, () => ({ face: null, open: false, done: false })), bag: shuffle([...faces, ...faces]), peek: [] };
+}
+
+// 처음 뒤집는 카드의 그림은 그때 정함: 남은 그림 중 하나, 다 나왔으면 산타 → 산타는 언제나 마지막 두 장
+// 돌려주는 것: "match" 짝 찾음 · "miss" 틀림(잠깐 뒤 덮기) · "all" 산타 짝까지 다 찾음 · null 아무 일 없음
+export function flip(d: Deck, i: number): "match" | "miss" | "all" | null {
+  const c = d.cards[i];
+  if (!c || c.open || c.done) return null;
+  if (d.peek.length) cover(d);                 // 틀린 두 장이 아직 열려 있으면 바로 덮고 이어서
+  c.face ??= d.bag.pop() ?? SANTA;
+  c.open = true;
+  const other = d.cards.findIndex((x, j) => j !== i && x.open && !x.done);
+  if (other < 0) return null;                  // 첫 장
+  const o = d.cards[other];
+  if (o.face!.id !== c.face.id) { d.peek = [other, i]; return "miss"; }
+  o.done = c.done = true;
+  return d.cards.every((x) => x.done) ? "all" : "match";
+}
+// 틀린 두 장 덮기
+export function cover(d: Deck) { for (const j of d.peek) d.cards[j].open = false; d.peek = []; }

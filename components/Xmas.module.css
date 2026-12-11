@@ -1,0 +1,17 @@
+/* 라운지 크리스마스 장식 (Xmas.tsx): 낮 그림 ↔ 밤 그림을 겹쳐 두고 서서히 바꿈 */
+.xmas { position: absolute; inset: 0; pointer-events: none; }
+.piece { position: absolute; display: block; transition: transform .15s ease; }
+.piece img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s ease; user-select: none; }
+.day.shown { opacity: 1; }
+/* 불 끄면: 차례로 밤 그림으로 */
+.dark .ready .day { opacity: 0; transition-delay: calc(.25s + var(--d)); }
+.dark .ready .night { opacity: 1; transition-delay: calc(.15s + var(--d)); }
+/* 매단 것: 매단 점을 기준으로 살랑살랑 */
+.sway { transform-origin: 50% 0; animation: xmasSway var(--t) ease-in-out infinite alternate; }
+/* 조명 (밤에만 있는 그림): 전구·반짝이는 A 와 B 가 번갈아, 금색 별은 은은하게 */
+.dark .blinkA { animation: xmasBlink 2.6s ease-in-out infinite; }
+.dark .blinkB { animation: xmasBlink 2.6s ease-in-out -1.3s infinite; }
+.dark .glow { animation: xmasBlink 4.2s ease-in-out infinite; }
+@keyframes xmasSway { from { transform: rotate(-1.8deg); } to { transform: rotate(1.8deg); } }
+@keyframes xmasBlink { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sway, .dark .blinkA, .dark .blinkB, .dark .glow { animation: none; } }

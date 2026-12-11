@@ -1,0 +1,214 @@
+/* ── 루멕 옷 가게 (RumegShop.tsx) ──
+   --ph = 휴대폰 틀 높이 (화면 높이 84%, 최대 760px, 폰처럼 좁은 화면은 너비에 맞춰 줄어듦)
+   --side = 가운데에서 옆 제품까지 거리 */
+.screen {
+  --ph: min(84vh, 760px, calc(78vw / 0.49));
+  --side: calc(var(--ph) * 0.5 + 2vw);
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  background: #e4e4e4;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #111;
+  user-select: none;
+}
+
+/* 왼쪽 위 ← (흰 둥근 네모) */
+.back { position: absolute; top: 14px; left: 12px; z-index: 5; color: #1a1a1a; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+
+/* ── 점선 휴대폰 틀 ── */
+.phone {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
+  height: var(--ph); aspect-ratio: 0.49;
+  border: 2px dashed #555; border-radius: calc(var(--ph) * 0.07);
+  padding: calc(var(--ph) * 0.045) calc(var(--ph) * 0.04);
+  display: flex; flex-direction: column;
+  font-size: calc(var(--ph) * 0.022);
+}
+.status { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.island { width: 32%; height: calc(var(--ph) * 0.045); border-radius: 999px; background: #d4d4d4; }
+.head {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: calc(var(--ph) * 0.05); font-weight: 600;
+}
+.name { font-size: 1.05em; }
+
+/* 바둑알 */
+.stones { display: flex; gap: calc(var(--ph) * 0.012); }
+.stone {
+  width: calc(var(--ph) * 0.032); height: calc(var(--ph) * 0.032);
+  border-radius: 50%; border: none; cursor: pointer; padding: 0;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.black { background: radial-gradient(circle at 35% 30%, #666, #111 60%); }
+.grey  { background: radial-gradient(circle at 35% 30%, #f2f2f2, #a9a9a9 70%); }
+.stone:hover { transform: scale(1.12); }
+.on { box-shadow: 0 0 0 2px #e4e4e4, 0 0 0 3px #111; } /* 고른 알 = 둘레 얇은 테 */
+
+.foot { margin-top: auto; }
+.track { position: relative; height: 1px; background: #999; }
+/* 진한 토막 = 반(2페이지 중 1칸). 바둑알 누를 때마다 왼쪽 반 ↔ 오른쪽 반 */
+.thumb { position: absolute; top: -1px; width: 50%; height: 3px; background: #111; transition: left .45s ease; }
+.count { display: block; margin-top: calc(var(--ph) * 0.03); font-weight: 600; }
+
+/* ── 제품 ──
+   회전문: 자리(--x·--y)·크기(--s)·비스듬한 각도(--r)·빙글 각도(--spin)는 RumegShop.tsx 가 매 장면 정함 */
+.item {
+  position: absolute; left: 50%; top: 50%; z-index: 2;
+  width: calc(var(--ph) * 0.42); height: calc(var(--ph) * 0.56);
+  transform: translate(-50%, -50%) translate(calc(var(--x, 0) * var(--side)), calc(var(--y, 0) * var(--ph))) scale(var(--s, .5)) perspective(1200px) rotateY(var(--r, 0deg));
+  cursor: pointer;
+}
+
+/* 카드 = 1페이지(옷) · 2페이지(모델)를 옆으로 나란히 놓고 한 장만 보임. 3초마다·바둑알 누르면 옆으로 밀림 */
+.card { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.pages { display: flex; width: 200%; height: 100%; transition: transform .7s cubic-bezier(.4, 0, .2, 1); }
+.second { transform: translateX(-50%); }
+.face { flex: none; width: 50%; height: 100%; perspective: 900px; /* 빙글 돌 때 입체감 */ }
+
+/* 빙글빙글: 가게 가운데 제품은 --spin(회전문과 같이 움직임), 상세 페이지 제품은 아래 애니메이션. 한 바퀴 8초 */
+.spin { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; transform: rotateY(var(--spin, 0deg)); }
+.spinning { animation: spin 8s linear infinite; }
+@keyframes spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+
+.art { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* 화면 양 끝 ‹ › */
+.arrow {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 4;
+  background: none; border: none; cursor: pointer;
+  font-size: 56px; line-height: 1; color: #222; padding: 8px 14px;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; font-weight: 200;
+}
+.arrow:hover { color: #000; }
+.left { left: 8px; }
+.right { right: 8px; }
+
+/* 오른쪽 위 카트 버튼 (← 와 같은 흰 둥근 네모) */
+.cartBtn {
+  position: absolute; top: 16px; right: 16px; z-index: 5;
+  height: 52px; padding: 0 18px; border: none; border-radius: 14px;
+  background: #fff; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; letter-spacing: .06em;
+  display: flex; align-items: center; gap: 8px;
+}
+.cartNum {
+  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: #111; color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* ── 상세·카트·주문서·완료: 세로로 스크롤되는 한 장 ── */
+.page {
+  position: absolute; inset: 0; overflow-y: auto;
+  padding: 96px 24px 64px;
+}
+
+/* 상세: 컴퓨터 = 왼쪽 그림 | 오른쪽 정보, 폰 = 위아래 */
+.detail {
+  max-width: 1040px; margin: 0 auto;
+  display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: center;
+}
+.detailArt {
+  position: relative; aspect-ratio: 4 / 5;
+  border: 2px dashed #555; border-radius: 28px;
+  display: flex; align-items: center; justify-content: center;
+}
+.detailStones {
+  position: absolute; top: 20px; left: 24px; right: 24px;
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 14px; font-weight: 600;
+  --ph: 560px; /* 바둑알 크기 계산용 (휴대폰 틀과 같은 크기로) */
+}
+.detailCard { width: 62%; height: 72%; perspective: 1400px; }
+
+.detailInfo { display: flex; flex-direction: column; }
+.small { font-size: 12px; letter-spacing: .12em; color: #777; font-weight: 600; }
+.title { font-size: clamp(30px, 4vw, 46px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 8px 0 10px; }
+.price { font-size: 20px; font-weight: 600; }
+.desc { margin-top: 18px; font-size: 15px; line-height: 1.7; color: #333; }
+.label { margin-top: 26px; margin-bottom: 10px; font-size: 12px; letter-spacing: .12em; font-weight: 700; }
+
+/* 사이즈 버튼 (받는 방법 고르기에도 씀) */
+.sizes, .methods { display: flex; gap: 8px; flex-wrap: wrap; }
+.sizeBtn {
+  min-width: 52px; height: 44px; padding: 0 14px;
+  border: 1.5px solid #111; border-radius: 999px; background: transparent;
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.sizeBtn:hover { background: #fff; }
+.sizeOn, .sizeOn:hover { background: #111; color: #fff; }
+
+/* 개수 − 1 + */
+.qty {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  border: 1.5px solid #111; border-radius: 999px; height: 40px;
+}
+.qty button { width: 40px; height: 100%; border: none; background: none; font-size: 18px; cursor: pointer; }
+.qty span { min-width: 28px; text-align: center; font-weight: 600; }
+
+/* 검은 큰 버튼 (ADD TO CART · 구매하기 · 주문 완료) */
+.mainBtn {
+  margin-top: 28px; height: 56px; width: 100%;
+  border: none; border-radius: 999px; background: #111; color: #fff;
+  font: inherit; font-size: 15px; font-weight: 700; letter-spacing: .06em; cursor: pointer;
+}
+.mainBtn:hover { background: #333; }
+.mainBtn:disabled { background: #777; cursor: default; }
+.subBtn {
+  margin-top: 20px; height: 48px; padding: 0 22px;
+  border: 1.5px solid #111; border-radius: 999px; background: transparent;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.warn { margin-top: 10px; color: #b3261e; font-size: 14px; font-weight: 600; }
+
+.details { margin-top: 28px; padding-top: 18px; border-top: 1px solid #aaa; list-style: none; font-size: 13px; color: #555; line-height: 1.9; }
+
+/* 담은 뒤 아래에 잠깐 뜨는 알림 */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: 16px;
+  background: #111; color: #fff; padding: 14px 20px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+  animation: toastIn .25s ease;
+}
+.toast button { background: none; border: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* 카트·주문서·완료 = 가운데 좁은 한 줄 */
+.panel { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; }
+.empty { margin-top: 24px; font-size: 15px; color: #555; }
+.lines { list-style: none; margin-top: 16px; border-top: 1.5px solid #111; }
+.line { display: flex; gap: 16px; padding: 18px 0; border-bottom: 1px solid #aaa; align-items: center; }
+.lineThumb { width: 84px; height: 84px; flex: none; background: #ececec; border-radius: 14px; padding: 8px; }
+.lineText { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.lineText .qty { height: 34px; }
+.lineText .qty button { width: 34px; }
+.lineRight { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-weight: 600; font-size: 14px; }
+.remove { background: none; border: none; font-size: 15px; color: #777; cursor: pointer; }
+.total { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 0 0; font-size: 15px; }
+.total strong { font-size: 22px; }
+
+/* 주문서 */
+.summary { list-style: none; margin-top: 16px; border-top: 1.5px solid #111; border-bottom: 1px solid #aaa; padding: 12px 0; font-size: 14px; line-height: 2; }
+.summary li { display: flex; justify-content: space-between; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+.field input, .field textarea {
+  font: inherit; font-size: 16px; font-weight: 400; letter-spacing: 0; /* 16px = 아이폰 자동 확대 방지 */
+  padding: 12px 14px; border: 1.5px solid #111; border-radius: 12px; background: #f4f4f4; resize: vertical;
+}
+.field input:focus, .field textarea:focus { outline: none; background: #fff; }
+.note { margin-top: 22px; font-size: 13px; color: #555; line-height: 1.6; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.doneBox { margin-top: 12vh; text-align: center; }
+
+/* 폰: 화면이 좁아서 화살표·버튼을 조금 작게, 상세는 위아래로 */
+@media (max-width: 600px) {
+  .arrow { font-size: 40px; padding: 6px 8px; }
+  .left { left: 0; }
+  .right { right: 0; }
+  .back { top: 10px; left: 6px; }
+  .cartBtn { height: 44px; top: 10px; right: 10px; padding: 0 14px; font-size: 13px; }
+  .page { padding: 72px 18px 48px; }
+}
+@media (max-width: 760px) {
+  .detail { grid-template-columns: 1fr; gap: 28px; }
+  .detailArt { aspect-ratio: 1 / 1; }
+}

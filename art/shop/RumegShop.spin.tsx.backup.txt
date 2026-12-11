@@ -1,0 +1,515 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { goBack, goHome, push, usePop } from "@/lib/nav";
+import NavButtons from "./NavButtons";
+import { titleFont } from "./titleFont";
+import { PRODUCTS, MAX_QTY, won, type Product, type CartLine } from "@/lib/shop";
+import styles from "./RumegShop.module.css";
+
+// ── 루멕 옷 가게 (라운지 옷 그림 누르면 열림, 2026-11-18, hash #shop) ──
+// 레퍼런스 = 사장님이 보여준 영상: 회색 바탕 가운데 점선 휴대폰 틀 + 그 안에 제품, 양옆에 이전·다음 제품이 작게
+// 화면 순서: 가게(shop) → 제품 누르면 상세(detail) → 카트(cart) → 주문서(order) → 완료(done)
+//   한 단계 들어갈 때마다 뒤로가기 기록을 한 칸 쌓음 → 폰 뒤로가기 = 한 단계 뒤로 (LP장 창과 같은 방식)
+// 가게: ‹ › 화살표(또는 키보드 ←→) = 옆 제품, 끝에서 넘기면 처음으로
+//   휴대폰 오른쪽 위 바둑알 = 검은 알 → 옷(1페이지) / 회색 알 → 모델(2페이지). 카드 앞뒷면처럼 뒤집힘
+// 결제 없음: 주문서를 쓰면 /api/order 가 사장님 이메일로 주문 내용을 보냄
+// 제품 목록·가격 = lib/shop.ts
+
+type View = "shop" | "detail" | "cart" | "order" | "done";
+type Side = "front" | "model";
+
+const CART_KEY = "rumegCart"; // 카트를 브라우저에 기억하는 키 (새로고침해도 카트 그대로)
+
+// 임시 그림: 반팔 (사진 오기 전까지)
+function TeeDrawing({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 200 200" className={styles.art} aria-hidden="true">
+      <path d="M70 30 L50 38 L18 62 L34 92 L52 82 L52 176 L148 176 L148 82 L166 92 L182 62 L150 38 L130 30 Q100 52 70 30 Z"
+        fill={color} stroke="#333" strokeWidth="2.5" strokeLinejoin="round" />
+      <text x="100" y="92" textAnchor="middle" fontSize="13" fontWeight="700" letterSpacing="2"
+        fill={color === "#2a2a2a" ? "#eee" : "#333"}>RUMEG</text>
+    </svg>
+  );
+}
+
+// 임시 그림: 반팔 입은 모델 (사진 오기 전까지)
+function ModelDrawing({ color }: { color: string }) {
+  const skin = "#d9c2a7";
+  return (
+    <svg viewBox="0 0 200 260" className={styles.art} aria-hidden="true">
+      {/* 팔 (소매 밑으로 나온 부분, 반팔에 가려지게 먼저 그림) */}
+      <line x1="37" y1="130" x2="41" y2="214" stroke={skin} strokeWidth="16" strokeLinecap="round" />
+      <line x1="163" y1="130" x2="159" y2="214" stroke={skin} strokeWidth="16" strokeLinecap="round" />
+      {/* 바지 */}
+      <rect x="60" y="216" width="80" height="44" fill="#3a3a3a" />
+      {/* 목 · 머리 */}
+      <rect x="92" y="70" width="16" height="20" fill={skin} />
+      <circle cx="100" cy="52" r="24" fill={skin} />
+      <path d="M76 50 Q78 24 100 24 Q122 24 124 50 Q112 36 100 38 Q88 36 76 50 Z" fill="#3a3027" />
+      {/* 반팔 */}
+      <path d="M78 86 L56 94 L30 120 L44 144 L60 134 L60 220 L140 220 L140 134 L156 144 L170 120 L144 94 L122 86 Q100 104 78 86 Z"
+        fill={color} stroke="#333" strokeWidth="2.5" strokeLinejoin="round" />
+      <text x="100" y="140" textAnchor="middle" fontSize="11" fontWeight="700" letterSpacing="2"
+        fill={color === "#2a2a2a" ? "#eee" : "#333"}>RUMEG</text>
+    </svg>
+  );
+}
+
+// 옷 사진 (없으면 임시 그림)
+function Front({ item }: { item: Product }) {
+  return item.front
+    ? <img src={item.front} alt={item.name} className={styles.art} draggable={false} />
+    : <TeeDrawing color={item.color} />;
+}
+// 모델 사진 (없으면 임시 그림)
+function Model({ item }: { item: Product }) {
+  return item.model
+    ? <img src={item.model} alt={`${item.name} 모델`} className={styles.art} draggable={false} />
+    : <ModelDrawing color={item.color} />;
+}
+
+// 카드: 1페이지 = 옷, 2페이지 = 모델이 옆으로 나란히. side 가 model 이면 옆으로 밀려 2페이지로 (2026-11-25 스크롤 방식. 그 전엔 카드 뒤집기). spinning 이면 빙글빙글
+// 늘 한쪽으로만 밀림 (2026-12-02 사장님 "왼쪽 오른쪽 말고 계속 오른쪽으로"): 옷 · 모델 · 옷(복사본) 3칸
+//   옷 → 모델 = 1칸 밀림, 모델 → 옷 = 되돌아가지 않고 복사본 옷으로 1칸 더 밀린 뒤, 다 밀리면 몰래(애니메이션 없이) 첫 칸으로
+function Card({ item, side, spinning }: { item: Product; side: Side; spinning: boolean }) {
+  const spin = `${styles.spin} ${spinning ? styles.spinning : ""}`;
+  const [pos, setPos] = useState(side === "model" ? 1 : 0); // 0 옷 · 1 모델 · 2 옷(복사본)
+  const [snap, setSnap] = useState(false);                  // true = 이번엔 애니메이션 없이 바로
+  const prev = useRef(side);
+  useEffect(() => {
+    if (prev.current === side) return;
+    prev.current = side;
+    setSnap(false);
+    if (side === "model") { setPos(1); return; }
+    setPos(2);
+    // 밀리는 시간(.pages 0.7초)이 끝나면 첫 칸으로 몰래 돌아감 (복사본이라 보기엔 그대로)
+    const t = setTimeout(() => { setSnap(true); setPos(0); }, 750);
+    return () => clearTimeout(t);
+  }, [side]);
+  return (
+    <div className={styles.card}>
+      <div className={`${styles.pages} ${snap ? styles.snap : ""}`} style={{ transform: `translateX(${(-pos * 100) / 3}%)` }}>
+        <div className={styles.face}><div className={spin}><Front item={item} /></div></div>
+        <div className={styles.face}><div className={spin}><Model item={item} /></div></div>
+        <div className={styles.face} aria-hidden="true"><div className={spin}><Front item={item} /></div></div>
+      </div>
+    </div>
+  );
+}
+
+// 가게 첫 화면 가운데 = 앞면 옷 · 뒷면 모델인 카드가 계속 빙글 (2026-12-02 사장님 "계속 돌면서 바뀌게")
+//   옆면(얇게 보이는 순간)을 지나면 반대쪽 면이 보임 → 옷 2.5초 → 모델 2.5초 → … (한 바퀴 5초, 각도 --spin 은 회전문이 매 장면 정함)
+//   뒷면 모델은 미리 180도 돌려 둬서 거울처럼 뒤집혀 보이지 않음. 그 전 = 옆으로 밀리며 바뀜(Card, 지금은 상세 화면만 씀)
+function Flip({ item }: { item: Product }) {
+  return (
+    <div className={styles.flipWrap}>
+      <div className={styles.flip}>
+        <div className={styles.flipFace}><Front item={item} /></div>
+        <div className={`${styles.flipFace} ${styles.flipBack}`}><Model item={item} /></div>
+      </div>
+    </div>
+  );
+}
+
+// 바둑알 2개: 검은 알 = 옷, 회색 알 = 모델
+function Stones({ side, setSide }: { side: Side; setSide: (s: Side) => void }) {
+  return (
+    <div className={styles.stones}>
+      <button type="button" className={`${styles.stone} ${styles.black} ${side === "front" ? styles.on : ""}`}
+        onClick={() => setSide("front")} aria-label="옷 사진" title="옷" />
+      <button type="button" className={`${styles.stone} ${styles.grey} ${side === "model" ? styles.on : ""}`}
+        onClick={() => setSide("model")} aria-label="모델 사진" title="모델" />
+    </div>
+  );
+}
+
+// 지금 제품(cur) 기준으로 i번 제품이 몇 칸 옆인지: 0 = 가운데, -1 = 왼쪽, 1 = 오른쪽 (끝과 처음이 이어짐)
+function offsetOf(i: number, cur: number, n: number) {
+  let d = (i - cur + n) % n;
+  if (d > n / 2) d -= n;
+  return d;
+}
+
+// 브라우저에 기억해 둔 카트 불러오기 (지금 목록에 없는 제품·사이즈는 버림)
+function readCart(): CartLine[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((l) => {
+      const p = PRODUCTS.find((x) => x.id === l?.id);
+      return p && p.sizes.includes(l.size) && Number.isInteger(l.qty) && l.qty >= 1 && l.qty <= MAX_QTY;
+    });
+  } catch { return []; }
+}
+
+export default function RumegShop({ onClose }: { onClose: () => void }) {
+  const n = PRODUCTS.length;
+  const [view, setView] = useState<View>(() => kept("shopView") ?? "shop");   // 새로고침해도 보던 단계 그대로
+  const [turn, setTurn] = useState(() => Math.min(kept<number>("shopCur") ?? 0, n - 1)); // 회전문이 몇 칸 돌았는지 (계속 늘거나 줄어듦)
+  const cur = ((turn % n) + n) % n;                 // 가운데(지금 보는) 제품 번호
+  const [side, setSide] = useState<Side>("front");  // 검은 알(옷) / 회색 알(모델)
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartReady, setCartReady] = useState(false); // 기억해 둔 카트를 다 불러왔는지 (불러오기 전에 빈 카트로 덮어쓰지 않게)
+  const [size, setSize] = useState<string | null>(null); // 상세: 고른 사이즈
+  const [qty, setQty] = useState(1);                     // 상세: 개수
+  const [warn, setWarn] = useState("");                  // 상세: "사이즈를 골라 주세요"
+  const [toast, setToast] = useState(false);             // "카트에 담았어요"
+  const itemRefs = useRef<(HTMLDivElement | null)[]>([]); // 제품 칸들 (회전문 자리는 매 장면 직접 옮김)
+  const door = useRef({ pos: turn, v: 0, spin: PRODUCTS.map(() => 0), turn }); // 회전문 지금 각도(칸)·빠르기, 제품마다 빙글 각도
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // ── 화면 단계 이동 (뒤로가기 기록과 맞춤, lib/nav.ts) ── 들어갈 때마다 한 칸 쌓음
+  function openView(v: View) {
+    if (push({ shopView: v })) setView(v);
+  }
+  const backToShop = () => goHome(() => setView("shop")); // 가게 첫 화면으로 한 번에 (주문 완료 뒤)
+  usePop(() => setView((history.state?.shopView as View) ?? "shop"));
+
+  useEffect(() => { keep({ shopCur: cur }); }, [cur]); // 새로고침해도 보던 제품
+  // 카트: 처음에 불러오고, 바뀔 때마다 기억
+  useEffect(() => { setCart(readCart()); setCartReady(true); }, []);
+  useEffect(() => {
+    if (!cartReady) return;
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch {}
+  }, [cart, cartReady]);
+
+  // 옆 제품으로 이동 (-1 왼쪽, 1 오른쪽). 넘어가면 다시 옷(1페이지)부터
+  function go(dir: number) {
+    setTurn((t) => t + dir);
+    setSide("front");
+  }
+
+  // (가게 첫 화면 옷 ↔ 모델 = 빙글 돌다 옆면에서 바뀜 = Flip. 2026-12-02 전엔 1.8초·2.5초마다 옆으로 밀리는 타이머가 여기 있었음)
+
+  // 키보드 ← → 로도 이동 (가게 첫 화면에서만)
+  useEffect(() => {
+    if (view !== "shop") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") go(-1);
+      else if (e.key === "ArrowRight") go(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const offsets = PRODUCTS.map((_, i) => offsetOf(i, cur, n));
+
+  // ── 회전문 (2026-11-25 사장님 "화살표 누를 때마다 회전문처럼 동그랗게") ──
+  // 제품들이 보이지 않는 동그란 원판 위에 같은 간격으로 서 있고, 원판이 돌아감. 앞(가운데) = 크게, 옆 = 작게, 뒤로 돌아가는 제품은 더 작고 흐리게
+  // 돌 때는 문짝처럼 살짝 비스듬히. 가운데 제품은 빙글빙글(한 바퀴 5초 = 반 바퀴마다 옷 ↔ 모델, 2026-12-02 · 그 전 8초), 가운데서 벗어나면 부드럽게 정면으로 돌아옴
+  useLayoutEffect(() => { door.current.turn = turn; }, [turn]);
+  useLayoutEffect(() => {
+    if (view !== "shop") return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, D = door.current, step = (Math.PI * 2) / n, wide = Math.max(0.2, Math.sin(Math.min(step, Math.PI / 2 + 0.6)));
+    let raf = 0, last = performance.now();
+    const draw = (dt: number) => {
+      if (calm) { D.pos = D.turn; D.v = 0; } else { // 용수철처럼 부드럽게 목표 칸으로 (연달아 눌러도 자연스럽게 이어짐)
+        for (let k = 0; k < 4; k++) { const h = dt / 4; D.v += ((D.turn - D.pos) * 30 - D.v * 11) * h; D.pos += D.v * h; }
+        if (Math.abs(D.turn - D.pos) < 0.0004 && Math.abs(D.v) < 0.002) { D.pos = D.turn; D.v = 0; }
+      }
+      const now = ((D.turn % n) + n) % n;
+      itemRefs.current.forEach((el, i) => {
+        if (!el) return;
+        let a = ((i - D.pos) * step) % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; // 원판 위 각도 (0 = 앞)
+        const c = Math.cos(a), edge = Math.cos(step), near = edge < 0.999 ? (c - edge) / (1 - edge) : 1; // near: 앞 1 · 옆자리 0 · 뒤 음수
+        el.style.setProperty("--x", (Math.sin(a) / wide).toFixed(4));
+        el.style.setProperty("--y", (-0.05 * (1 - c) * 0.5 + 0.05 * (1 - edge) * 0.5 * (near < 0 ? 1 : 1 - near)).toFixed(4));
+        el.style.setProperty("--s", (near >= 0 ? 0.5 + 0.5 * near : 0.5 + 0.22 * near).toFixed(4));
+        el.style.setProperty("--r", (Math.max(-46, Math.min(46, -D.v * 17)) * (0.55 + 0.45 * Math.max(0, c))).toFixed(2) + "deg");
+        el.style.opacity = (near >= 0 ? 1 : Math.max(0, 1 + near * 1.5)).toFixed(3);
+        el.style.zIndex = near > -0.03 ? (c > 0.6 ? "3" : "2") : "0"; // 뒤로 도는 제품은 휴대폰 틀 뒤로
+        // 빙글빙글
+        if (i === now && !calm) D.spin[i] = (D.spin[i] + dt * 72) % 360; // 초당 72도
+        else { const to = D.spin[i] > 180 ? 360 : 0; D.spin[i] += (to - D.spin[i]) * (calm ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(to - D.spin[i]) < 0.2) D.spin[i] = 0; }
+        el.style.setProperty("--spin", D.spin[i].toFixed(2) + "deg");
+      });
+    };
+    draw(0);
+    const frame = (t: number) => { raf = requestAnimationFrame(frame); draw(Math.min(0.05, (t - last) / 1000)); last = t; };
+    raf = requestAnimationFrame((t) => { last = t; frame(t); });
+    return () => cancelAnimationFrame(raf);
+  }, [view, n]);
+
+  const p = PRODUCTS[cur];
+  const cartCount = cart.reduce((s, l) => s + l.qty, 0);
+  const cartTotal = cart.reduce((s, l) => s + (PRODUCTS.find((x) => x.id === l.id)?.price ?? 0) * l.qty, 0);
+
+  // 제품 눌렀을 때 → 상세 (사이즈·개수는 새로)
+  function openDetail() {
+    setSize(null); setQty(1); setWarn("");
+    openView("detail");
+  }
+
+  // 카트에 담기 (같은 제품·같은 사이즈가 있으면 개수만 더함)
+  function addToCart() {
+    if (!size) return setWarn("사이즈를 골라 주세요");
+    setCart((c) => {
+      const i = c.findIndex((l) => l.id === p.id && l.size === size);
+      if (i < 0) return [...c, { id: p.id, size, qty }];
+      return c.map((l, j) => (j === i ? { ...l, qty: Math.min(MAX_QTY, l.qty + qty) } : l));
+    });
+    setToast(true);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(false), 2200);
+  }
+
+  // 카트 한 줄 개수 바꾸기 / 빼기
+  const changeQty = (i: number, d: number) =>
+    setCart((c) => c.map((l, j) => (j === i ? { ...l, qty: Math.max(1, Math.min(MAX_QTY, l.qty + d)) } : l)));
+  const removeLine = (i: number) => setCart((c) => c.filter((_, j) => j !== i));
+
+  return (
+    <div className={styles.screen}>
+      {/* ← = 바로 전 단계 / 홈 = 가게 첫 화면, 첫 화면이면 라운지로 */}
+      <NavButtons className={styles.back} onExit={onClose} />
+
+      {/* 오른쪽 위 카트 = 손그림 카트 (2026-12-02 사장님, 그 전 = 흰 네모 "CART 0"). 담은 게 있으면 오른쪽 위에 개수 (주문서·완료 화면에선 숨김) */}
+      {(view === "shop" || view === "detail") && (
+        <button type="button" className={styles.cartBtn} onClick={() => openView("cart")} aria-label={`카트 (${cartCount}개)`}>
+          <svg viewBox="0 0 48 40" aria-hidden="true">
+            <path d="M2.6 6.9 C5 6.3 7.5 6.6 9.5 7.5 L13.3 25.7 C20.5 26.3 28.4 25.9 35.8 25.3" />
+            <path d="M10.4 11.7 C20.2 11.2 31.1 11.9 42 11.2 C40.8 15.7 39.5 19.5 38 22.5 C30 23 21.1 23.2 12.6 22.9" />
+            <path d="M18.6 12.1 L19.5 22.9 M26.3 11.9 L26.8 23.1 M33.9 11.7 L32.9 22.7 M11.4 17.3 C21 16.9 31 17.5 40.3 17" />
+            <path d="M16.6 29.4 C18.5 29.3 19.4 30.9 19.2 32.3 C18.9 34 17.2 34.8 15.8 34.3 C14.3 33.8 13.7 32 14.4 30.8 C14.8 30 15.6 29.5 16.6 29.4 Z" />
+            <path d="M32.4 29 C34.3 29 35.2 30.6 35 32 C34.7 33.7 33 34.5 31.6 34 C30.1 33.5 29.5 31.7 30.2 30.5 C30.6 29.6 31.4 29.1 32.4 29 Z" />
+          </svg>
+          {cartCount > 0 && <span className={styles.cartNum}>{cartCount}</span>}
+        </button>
+      )}
+
+      {view === "shop" && (
+        <>
+          {/* 2026-12-02 사장님 "빙글빙글 도는 옷·사람 말고 다 빼줘": 점선 휴대폰 틀·시계·100%·제품 이름·바둑알·아래 줄·01/02 뺌
+              (그 전 코드 = art/shop/RumegShop.phone.*.backup.txt) */}
+          {/* 왼쪽 위 (홈·← 아래) 가게 이름 = 라운지 "Lounge" 와 같은 글꼴(Anton)·색 (2026-12-02 사장님, 처음엔 "Rumeg Shop" → 같은 날 "Shop") */}
+          <h1 className={`${styles.shopName} ${titleFont.className}`}>Shop</h1>
+
+          {/* 제품들: 가운데 = 크게 (빙글빙글, 누르면 상세), 양옆 = 이전·다음 (작게, 누르면 그쪽으로) */}
+          {PRODUCTS.map((item, i) => {
+            const d = Math.max(-2, Math.min(2, offsets[i]));
+            const center = d === 0;
+            return (
+              <div key={item.id} ref={(el) => { itemRefs.current[i] = el; }}
+                className={`${styles.item} ${center ? styles.center : ""}`}
+                onClick={center ? openDetail : () => go(d)}
+                role="button"
+                aria-label={center ? `${item.name} 자세히 보기` : `${item.name}로 이동`}>
+                <Flip item={item} />
+              </div>
+            );
+          })}
+
+          {/* 화면 양 끝 화살표 */}
+          <button type="button" className={`${styles.arrow} ${styles.left}`} onClick={() => go(-1)} aria-label="왼쪽 제품">‹</button>
+          <button type="button" className={`${styles.arrow} ${styles.right}`} onClick={() => go(1)} aria-label="오른쪽 제품">›</button>
+        </>
+      )}
+
+      {/* ── 상세: 왼쪽 빙글빙글 제품 + 오른쪽 정보·사이즈·개수·카트 담기 ── */}
+      {view === "detail" && (
+        <div className={styles.page}>
+          <div className={styles.detail}>
+            <div className={styles.detailArt}>
+              <div className={styles.detailStones}>
+                <span>{side === "front" ? "01" : "02"} / 02</span>
+                <Stones side={side} setSide={setSide} />
+              </div>
+              <div className={styles.detailCard}><Card item={p} side={side} spinning /></div>
+            </div>
+            <div className={styles.detailInfo}>
+              <p className={styles.small}>RUMEG RECORDS · TEE</p>
+              <h1 className={styles.title}>{p.name}</h1>
+              <p className={styles.price}>{won(p.price)}</p>
+              <p className={styles.desc}>{p.desc}</p>
+
+              <p className={styles.label}>SIZE</p>
+              <div className={styles.sizes}>
+                {p.sizes.map((s) => (
+                  <button key={s} type="button" className={`${styles.sizeBtn} ${size === s ? styles.sizeOn : ""}`}
+                    onClick={() => { setSize(s); setWarn(""); }}>{s}</button>
+                ))}
+              </div>
+
+              <p className={styles.label}>QTY</p>
+              <div className={styles.qty}>
+                <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="하나 빼기">−</button>
+                <span>{qty}</span>
+                <button type="button" onClick={() => setQty((q) => Math.min(MAX_QTY, q + 1))} aria-label="하나 더하기">+</button>
+              </div>
+
+              <button type="button" className={styles.mainBtn} onClick={addToCart}>
+                ADD TO CART · {won(p.price * qty)}
+              </button>
+              {warn && <p className={styles.warn}>{warn}</p>}
+
+              <ul className={styles.details}>
+                {p.details.map((d) => <li key={d}>{d}</li>)}
+              </ul>
+            </div>
+          </div>
+          {/* 담은 뒤 잠깐 뜨는 알림 */}
+          {toast && (
+            <div className={styles.toast}>
+              카트에 담았어요
+              <button type="button" onClick={() => { setToast(false); openView("cart"); }}>카트 보기 →</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── 카트 ── */}
+      {view === "cart" && (
+        <div className={styles.page}>
+          <div className={styles.panel}>
+            <h1 className={styles.title}>CART</h1>
+            {cart.length === 0 ? (
+              <>
+                <p className={styles.empty}>카트가 비어 있어요</p>
+                <button type="button" className={styles.subBtn} onClick={() => goBack(onClose)}>쇼핑 계속하기</button>
+              </>
+            ) : (
+              <>
+                <ul className={styles.lines}>
+                  {cart.map((l, i) => {
+                    const item = PRODUCTS.find((x) => x.id === l.id)!;
+                    return (
+                      <li key={`${l.id}-${l.size}`} className={styles.line}>
+                        <div className={styles.lineThumb}><Front item={item} /></div>
+                        <div className={styles.lineText}>
+                          <strong>{item.name}</strong>
+                          <span>SIZE {l.size}</span>
+                          <div className={styles.qty}>
+                            <button type="button" onClick={() => changeQty(i, -1)} aria-label="하나 빼기">−</button>
+                            <span>{l.qty}</span>
+                            <button type="button" onClick={() => changeQty(i, 1)} aria-label="하나 더하기">+</button>
+                          </div>
+                        </div>
+                        <div className={styles.lineRight}>
+                          <span>{won(item.price * l.qty)}</span>
+                          <button type="button" className={styles.remove} onClick={() => removeLine(i)} aria-label="빼기">✕</button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className={styles.total}><span>합계</span><strong>{won(cartTotal)}</strong></div>
+                <button type="button" className={styles.mainBtn} onClick={() => openView("order")}>구매하기</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── 주문서 ── */}
+      {view === "order" && (
+        <OrderForm cart={cart} total={cartTotal}
+          onDone={() => {
+            setCart([]);
+            history.replaceState({ ...history.state, shopView: "done" }, "", location.href); // 뒤로가기로 주문서에 다시 안 오게
+            setView("done");
+          }} />
+      )}
+
+      {/* ── 주문 완료 ── */}
+      {view === "done" && (
+        <div className={styles.page}>
+          <div className={`${styles.panel} ${styles.doneBox}`}>
+            <h1 className={styles.title}>THANK YOU</h1>
+            <p className={styles.desc}>주문서가 루멕에 전달됐어요.<br />적어 주신 연락처로 사장님이 입금·받는 방법을 안내드릴게요.</p>
+            <button type="button" className={styles.mainBtn} onClick={backToShop}>가게로 돌아가기</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 주문서: 손님 정보 쓰고 "주문 완료" → /api/order → 사장님 메일 ──
+function OrderForm({ cart, total, onDone }: { cart: CartLine[]; total: number; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [method, setMethod] = useState<"pickup" | "delivery">("pickup");
+  const [address, setAddress] = useState("");
+  const [memo, setMemo] = useState("");
+  const [website, setWebsite] = useState(""); // 로봇 걸러내기용 숨은 칸 (사람은 안 보임)
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (sending) return;
+    setSending(true); setError("");
+    try {
+      const res = await fetch("/api/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: cart, name, phone, method, address, memo, website }),
+      });
+      const data = await res.json();
+      if (data.success) onDone();
+      else setError(data.message || "주문을 보내지 못했어요");
+    } catch {
+      setError("인터넷 연결을 확인해 주세요");
+    }
+    setSending(false);
+  }
+
+  return (
+    <div className={styles.page}>
+      <form className={styles.panel} onSubmit={submit}>
+        <h1 className={styles.title}>ORDER</h1>
+
+        {/* 주문 내용 요약 */}
+        <ul className={styles.summary}>
+          {cart.map((l) => {
+            const item = PRODUCTS.find((x) => x.id === l.id)!;
+            return <li key={`${l.id}-${l.size}`}><span>{item.name} · {l.size} · {l.qty}개</span><span>{won(item.price * l.qty)}</span></li>;
+          })}
+        </ul>
+        <div className={styles.total}><span>합계</span><strong>{won(total)}</strong></div>
+
+        <label className={styles.field}>
+          <span>이름</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} required autoComplete="name" />
+        </label>
+        <label className={styles.field}>
+          <span>연락처</span>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} required
+            inputMode="tel" autoComplete="tel" placeholder="010-0000-0000" />
+        </label>
+
+        <div className={styles.field}>
+          <span>받는 방법</span>
+          <div className={styles.methods}>
+            <button type="button" className={`${styles.sizeBtn} ${method === "pickup" ? styles.sizeOn : ""}`}
+              onClick={() => setMethod("pickup")}>매장에서 받기</button>
+            <button type="button" className={`${styles.sizeBtn} ${method === "delivery" ? styles.sizeOn : ""}`}
+              onClick={() => setMethod("delivery")}>택배</button>
+          </div>
+        </div>
+        {method === "delivery" && (
+          <label className={styles.field}>
+            <span>주소</span>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} required autoComplete="street-address" />
+          </label>
+        )}
+        <label className={styles.field}>
+          <span>요청사항 (선택)</span>
+          <textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={300} rows={3} />
+        </label>
+
+        {/* 로봇 걸러내기: 화면 밖으로 숨긴 칸. 사람은 못 보니 비어 있고, 로봇은 채움 */}
+        <input className={styles.trap} value={website} onChange={(e) => setWebsite(e.target.value)}
+          tabIndex={-1} autoComplete="off" aria-hidden="true" />
+
+        <p className={styles.note}>온라인 결제는 없어요. 주문서를 보내면 사장님이 연락드려 입금·받는 방법을 안내해요.</p>
+        <button type="submit" className={styles.mainBtn} disabled={sending}>{sending ? "보내는 중…" : "주문 완료"}</button>
+        {error && <p className={styles.warn}>{error}</p>}
+      </form>
+    </div>
+  );
+}

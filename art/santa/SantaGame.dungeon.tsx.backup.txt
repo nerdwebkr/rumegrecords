@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import NavButtons from "./NavButtons";
+import { newsFont, uiFont } from "./fonts";
+import { MONTHS } from "./monthData";
+import { GIFT_AT, LOSE, NEED, newGame, step, steer, type Dir } from "./santaMaze";
+import { circle, makeDrawer, staffFaces } from "./santaDraw";
+import styles from "./SantaGame.module.css";
+
+// ── 산타에게 꽃을 (바 선물 상자 누르면 바 위에 작은 창으로 열림, hash #santa) ── 2026-11-26 사장님
+// 캐릭터 생성(SD 몸 + 머리 동그라미에 셀카 얼굴) → 그 캐릭터로 미로에서 1~4호기를 피해 꽃 15송이 모으기 → 열린 문(퇴로)으로 나가기
+//   → 손님 캐릭터가 산타에게 꽃다발을 건네고, 산타가 상자를 열어 줌 → 이달의 바이츠 기프티콘을 직원에게 보여 줌 (무조건 줌)
+// 화면 = 판타지 RPG 캐릭터 생성 + 던전 미로 (2026-11-26 사장님. 그 전 레트로 픽셀 = art/santa/*.retro.*) — 팩맨·다른 게임 화면을 그대로 따라 하진 않음
+// 셀카는 이 창이 열려 있는 동안 메모리에만 있음 (서버·저장소에 안 올림, 창을 닫으면 사라짐). 카메라를 못 쓰면 게임을 못 함 (사장님: 셀카만)
+// (그 전 = 짝 맞추기 art/santa/*.cards.*, 깜빡 *.blink.*, 전구 줄로 가두기 *.lasso.*, 새총 + 룰렛 *.sling.*, 달리기 *.run.*)
+// 하루(한국 시간 새벽 5시~다음 날 새벽 5시)에 한 번. 새벽 5시가 지나면 쿠폰이 사라지고 다시 할 수 있음 (2026-11-25 사장님)
+// 게임 규칙·숫자 = santaMaze.ts / 그림·1~4호기 사진 = santaDraw.ts / 쿠폰 내용 = monthData.ts 맨 위 달의 바이츠
+// 기억 = 이 폰·이 브라우저에만 (localStorage rumegSanta) : 서버·DB 는 안 씀
+
+type Save = { day: string; no?: string; used?: string }; // 날짜 · 쿠폰 번호(문으로 나가면 생김) · 직원이 확인한 시각
+type At = { x: number; y: number };
+const KEY = "rumegSanta";
+const TEST = process.env.NODE_ENV === "development"; // 개발 서버(localhost)에서만 true → 시험용 버튼. 배포하면 저절로 false (버튼 안 보임)
+const RESET_HOUR = 5; // 하루가 바뀌는 시각 (한국 시간 새벽 5시)
+
+// 한국 시간 (손님 폰이 어느 나라 시간이든)
+const ymd = (ago = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() - ago * 3600000); // 2026-12-01
+const today = () => ymd(RESET_HOUR); // 게임의 "오늘" = 5시간 전의 날짜 → 새벽 4시 59분까지는 어제
+const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(); // 21:05:09
+
+const until = () => { const [, mm, dd] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() + (24 - RESET_HOUR) * 3600000).split("-"); return `${+mm}월 ${+dd}일 새벽 ${RESET_HOUR}시까지`; }; // 다음 새벽 5시
+const newNo = () => String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000)); // 쿠폰 번호 8자리
+
+function load(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
+    if (s?.day === today()) return s; // 어제 것은 버림
+  } catch {}
+  return { day: today() };
+}
+
+export default function SantaGame({ onClose }: { onClose: () => void }) {
+  const [save, setSave] = useState<Save>(load);
+  const [from, setFrom] = useState<At | null>(null); // 방금 받았을 때: 쿠폰이 올라오는 상자 자리 (화면 가운데에서 얼마나 떨어졌는지)
+  const [me, setMe] = useState<HTMLCanvasElement | null>(null); // 손님 얼굴 (셀카를 동그랗게 자른 것, 캐릭터 머리에 들어감)
+  const [skip, setSkip] = useState(false); // 시험용: 꽃다발 장면부터
+  const [round, setRound] = useState(0); // 시험용 버튼을 누를 때마다 새로 시작
+  const keepSave = (s: Save) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} setSave(s); };
+
+  // 새벽 5시가 지나면 처음으로 (다른 탭에서 바뀐 것도 맞춤)
+  useEffect(() => {
+    const check = () => setSave((s) => { if (s.day === today()) return s; setFrom(null); return { day: today() }; });
+    const timer = setInterval(check, 1000);
+    const other = (e: StorageEvent) => { if (e.key === KEY) setSave(load()); };
+    window.addEventListener("storage", other);
+    return () => { clearInterval(timer); window.removeEventListener("storage", other); };
+  }, []);
+
+  const got = (at: At) => { setFrom(at); keepSave({ day: today(), no: newNo() }); };
+  // 시험용: 하루 한 번 제한 없이 다시 하기 (end = 꽃다발 장면부터). 셀카는 그대로
+  const again = (end: boolean) => { setFrom(null); setSkip(end); keepSave({ day: today() }); setRound((n) => n + 1); };
+
+  const playing = !save.no || from;
+  return (
+    <div className={`${styles.screen} ${uiFont.className}`}>
+      <div className={styles.win} role="dialog" aria-label="산타에게 꽃을">
+        <NavButtons className={styles.back} onExit={onClose} />
+        {playing && (skip ? <Give key={round} me={me} onGift={got} /> : me ? <Play key={`${round} ${save.day}`} me={me} onGift={got} /> : <Selfie onShot={setMe} />)}
+        {save.no && <Gift key={save.no} save={save} from={from} onUsed={() => keepSave({ ...save, used: clock().slice(0, 5) })} />}
+      </div>
+      {TEST && (
+        <div className={styles.test}>
+          <span>시험용 (배포하면 안 보임)</span>
+          <button type="button" onClick={() => again(false)}>게임 처음부터</button>
+          <button type="button" onClick={() => again(true)}>꽃다발 장면부터</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 1. 캐릭터 생성 ── 판타지 RPG 캐릭터 생성 화면처럼: 빛나는 원 받침 위 SD 캐릭터, 머리 동그라미에 앞 카메라 얼굴이 실시간으로 (거울 방향)
+// 촬영하면 그 얼굴로 캐릭터 완성. 고르는 건 얼굴 사진만 (2026-11-26 사장님)
+function Selfie({ onShot }: { onShot: (face: HTMLCanvasElement) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const live = useRef<HTMLCanvasElement | null>(null);  // 카메라 얼굴 (매 장면 다시 그림)
+  const shot = useRef<HTMLCanvasElement | null>(null);  // 찍은 얼굴
+  const t = useRef(0);
+  const [mode, setMode] = useState<"intro" | "live" | "shot">("intro");
+  const [ready, setReady] = useState(false); // 카메라 화면이 나오기 시작함
+  const [err, setErr] = useState("");
+  const stop = () => { stream.current?.getTracks().forEach((tr) => tr.stop()); stream.current = null; setReady(false); };
+  useEffect(() => stop, []); // 창을 닫으면 카메라도 끔
+
+  async function open() {
+    setErr("");
+    if (!navigator.mediaDevices?.getUserMedia) return setErr("이 화면에서는 카메라를 쓸 수 없습니다.");
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
+      setMode("live");
+    } catch (e) {
+      setErr((e as Error).name === "NotAllowedError" ? "카메라를 허용해야 캐릭터를 만들 수 있습니다. 주소창 옆 설정에서 카메라를 허용해 주세요." : "카메라를 켤 수 없습니다.");
+    }
+  }
+  useEffect(() => { const v = video.current; if (mode === "live" && v && stream.current) { v.srcObject = stream.current; v.play().catch(() => {}); } }, [mode]);
+
+  // 미리 보기: 카메라 얼굴을 동그랗게 잘라 머리에 넣음
+  const ref = useCanvas((dt, d) => {
+    t.current += dt;
+    const v = video.current;
+    if (mode === "live" && v?.videoWidth) { const s = Math.min(v.videoWidth, v.videoHeight); live.current = circle(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, live.current ?? undefined, true); }
+    d.preview(t.current, mode === "shot" ? shot.current : mode === "live" && ready ? live.current : null);
+  });
+
+  function snap() {
+    const face = document.createElement("canvas"); face.width = face.height = 192;
+    face.getContext("2d")!.drawImage(live.current!, 0, 0);
+    shot.current = face; stop(); setMode("shot");
+  }
+
+  return (
+    <main className={styles.make}>
+      <header className={styles.title}>
+        <span>CHARACTER</span>
+        <h1 className={newsFont.className}>캐릭터 생성</h1>
+      </header>
+      <div className={styles.stageBox}>
+        <canvas ref={ref} aria-label="캐릭터 미리 보기" />
+        {mode === "live" && <video ref={video} playsInline muted autoPlay onLoadedData={() => setReady(true)} />}
+      </div>
+      <section className={styles.panel}>
+        <p className={styles.step}>외형 · 얼굴</p>
+        <p className={styles.say}>{mode === "intro" ? "캐릭터를 생성하세요" : mode === "live" ? "얼굴을 원 안에 맞추세요" : "이 모습으로 생성합니다"}</p>
+        <div className={styles.row}>
+          {mode === "intro" && <button type="button" className={styles.go} onClick={open}>카메라 켜기</button>}
+          {mode === "live" && <button type="button" className={styles.go} onClick={snap} disabled={!ready}>촬영</button>}
+          {mode === "shot" && <><button type="button" onClick={open}>다시 촬영</button><button type="button" className={styles.go} onClick={() => shot.current && onShot(shot.current)}>생성 완료</button></>}
+        </div>
+        {err && <p className={styles.err}>{err}</p>}
+        <dl className={styles.sheet}>
+          <div><dt>목표</dt><dd>꽃 {NEED}송이</dd></div>
+          <div><dt>주의</dt><dd>1~4호기</dd></div>
+          <div><dt>잡히면</dt><dd>꽃 −{LOSE}</dd></div>
+          <div><dt>출구</dt><dd>꽃이 모이면 열림</dd></div>
+        </dl>
+        <p className={styles.small}>사진은 이 기기에서만 쓰이고 저장되지 않습니다.</p>
+      </section>
+    </main>
+  );
+}
+
+// 미로 → 문으로 나가면 꽃다발 장면
+function Play({ me, onGift }: { me: HTMLCanvasElement; onGift: (at: At) => void }) {
+  const [out, setOut] = useState(false);
+  return out ? <Give me={me} onGift={onGift} /> : <Maze me={me} onOut={() => setOut(true)} />;
+}
+
+// 캔버스를 화면 크기(× 화면 배율)에 맞추고 매 장면 frame(지난 시간, 그림 도구). 그림은 santaDraw.ts
+function useCanvas(frame: (dt: number, draw: ReturnType<typeof makeDrawer>) => void) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fn = useRef(frame);
+  useEffect(() => { fn.current = frame; });
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const d = makeDrawer(ctx);
+    let raf = 0, last = performance.now();
+    const fit = () => { const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); // 다른 탭에 갔다 와도 한꺼번에 흐르지 않게
+      last = now;
+      if (cv.width) fn.current(dt, d);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+  return ref;
+}
+const DIR: Record<string, Dir> = { ArrowRight: { dc: 1, dr: 0 }, ArrowLeft: { dc: -1, dr: 0 }, ArrowDown: { dc: 0, dr: 1 }, ArrowUp: { dc: 0, dr: -1 }, d: { dc: 1, dr: 0 }, a: { dc: -1, dr: 0 }, s: { dc: 0, dr: 1 }, w: { dc: 0, dr: -1 } };
+const two = (n: number) => String(n).padStart(2, "0"); // 03
+
+// ── 2. 미로 ── 폰 = 화면을 밀어서, 컴퓨터 = 방향키(또는 WASD). 규칙 = santaMaze.ts
+function Maze({ me, onOut }: { me: HTMLCanvasElement; onOut: () => void }) {
+  const game = useRef(newGame());
+  const [staff] = useState(staffFaces);            // 1~4호기 얼굴 (받는 대로 채워짐)
+  const [held, setHeld] = useState(0);             // 모은 꽃 (글씨로 보여 줄 때만 씀)
+  const [lost, setLost] = useState(0);             // 방금 잃은 꽃 수 (잠깐 보여 줌)
+  const [moved, setMoved] = useState(false);       // 한 번이라도 움직였는지 (처음엔 하는 법을 보여 줌)
+  const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
+  const done = useRef(false), swipe = useRef<At | null>(null), lostAt = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const ref = useCanvas((dt, d) => {
+    const g = game.current, before = g.held;
+    step(g, dt);
+    if (g.held !== held) setHeld(g.held);
+    if (g.held < before) { setLost(before - g.held); clearTimeout(lostAt.current); lostAt.current = setTimeout(() => setLost(0), 1200); navigator.vibrate?.(60); }
+    d.drawMaze(g, me, staff);
+    if (g.mode === "out" && g.modeT > 0.5 && !done.current) { done.current = true; onOut(); }
+  });
+
+  const go = (d: Dir) => { steer(game.current, d); setMoved(true); };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { const d = DIR[e.key] ?? DIR[e.key.toLowerCase()]; if (d) { e.preventDefault(); go(d); } };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); clearTimeout(lostAt.current); };
+  }, []);
+  // 밀기: 손가락이 16px 넘게 움직이면 그쪽으로 (계속 밀면서 방향을 바꿀 수 있음)
+  const move = (e: React.PointerEvent) => {
+    const s = swipe.current; if (!s) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (Math.hypot(dx, dy) < 16) return;
+    go(Math.abs(dx) > Math.abs(dy) ? { dc: Math.sign(dx), dr: 0 } : { dc: 0, dr: Math.sign(dy) });
+    swipe.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const open = held >= NEED;
+  return (
+    <main className={styles.maze}>
+      <div className={styles.hud} aria-live="polite">
+        <span>꽃 <b>{two(held)}</b>/{NEED}{lost > 0 && <em> −{lost}</em>}</span>
+        <span className={open ? styles.on : styles.off}>{open ? "출구 열림 ▼" : "출구 닫힘"}</span>
+      </div>
+      <div className={styles.field} onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={move} onPointerUp={() => { swipe.current = null; }} onPointerCancel={() => { swipe.current = null; }}>
+        <canvas ref={ref} aria-label="미로: 1~4호기를 피해 꽃을 모으세요" />
+      </div>
+      <p className={styles.how}>{moved ? "" : touch ? "화면을 밀어서 이동하세요" : "방향키로 이동하세요"}</p>
+    </main>
+  );
+}
+
+// ── 3. 꽃다발 건네기 ── 손님 캐릭터가 산타에게 꽃다발 → 산타가 상자를 내려놓고 열면 쿠폰이 그 안에서 올라옴 (santaDraw.ts handover)
+function Give({ me, onGift }: { me: HTMLCanvasElement | null; onGift: (at: At) => void }) {
+  const t = useRef(0), done = useRef(false);
+  const ref = useCanvas((dt, d) => {
+    t.current += dt;
+    const box = d.handover(t.current, me);
+    if (t.current > GIFT_AT && !done.current) {
+      done.current = true;
+      const r = ref.current!.getBoundingClientRect();
+      onGift({ x: r.left + box.x - innerWidth / 2, y: r.top + box.y - innerHeight / 2 });
+    }
+  });
+  return (
+    <main className={styles.give}>
+      <canvas ref={ref} aria-label="손님이 산타에게 꽃다발을 건네고, 산타가 선물 상자를 열어요" />
+    </main>
+  );
+}
+
+// ── 4. 이달의 바이츠 기프티콘 ── from = 방금 잡았으면 상자에서 올라옴, 새로고침이면 바로 보임
+// 쿠폰에 나오는 것 = monthData.ts 맨 위 달의 바이츠 (새 달 기사를 올리면 저절로 바뀜)
+function Gift({ save, from, onUsed }: { save: Save; from: { x: number; y: number } | null; onUsed: () => void }) {
+  const [now, setNow] = useState(clock);       // 움직이는 시계 = 캡처한 사진이 아니라는 표시
+  const [asking, setAsking] = useState(false); // "직원 확인"을 한 번 누른 상태
+  useEffect(() => { const timer = setInterval(() => setNow(clock()), 500); return () => clearInterval(timer); }, []);
+
+  const { bite, month } = MONTHS[0], no = save.no ?? "";
+  return (
+    <main className={`${styles.gift} ${uiFont.className} ${from ? styles.opening : ""}`} style={from ? { "--fx": `${from.x}px`, "--fy": `${from.y}px` } as React.CSSProperties : undefined}>
+      <div className={`${styles.con} ${save.used ? styles.usedCon : ""}`}>
+        <img className={styles.photo} src={bite.photo} alt={bite.name} />
+        <div className={styles.info}>
+          <img className={styles.logo} src="/images/logo.webp?v=1" alt="Rumeg records" width={1000} height={643} />
+          <p className={styles.kind}>{Number(month.slice(5))}월의 바이츠</p>
+          <h1>{bite.name}</h1>
+          <p className={styles.one}>교환권 1개</p>
+        </div>
+        <dl className={styles.rows}>
+          <div><dt>쓰는 곳</dt><dd>루멕 매장</dd></div>
+          <div><dt>유효 기간</dt><dd>{until()}</dd></div>
+          <div><dt>쿠폰 번호</dt><dd>{no.slice(0, 4)} {no.slice(4)}</dd></div>
+          <div><dt>지금 시각</dt><dd className={styles.clock}>{now}</dd></div>
+        </dl>
+        {save.used && <span className={styles.stamp}>사용 완료<br />{save.used}</span>}
+      </div>
+      <div className={styles.foot}>
+        {!save.used && (asking
+          ? <div className={styles.ask}><p>직원만 눌러 주세요. 사용 완료로 바꿀까요?</p><button type="button" onClick={onUsed}>네, 사용 완료</button><button type="button" onClick={() => setAsking(false)}>아니요</button></div>
+          : <><p>이 화면을 직원에게 보여 주세요</p><button type="button" className={styles.staffBtn} onClick={() => setAsking(true)}>직원 확인</button></>)}
+      </div>
+    </main>
+  );
+}

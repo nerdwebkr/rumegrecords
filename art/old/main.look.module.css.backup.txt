@@ -1,0 +1,102 @@
+/* 내부 페이지 전용 */
+/* 라운지 바탕 = 살짝 쿨톤 베이지 #ebe7df, 랜턴 꺼짐 #9e9a93 (2026-11-10 사장님 요청. 그 전 = 따뜻한 베이지 #eee5d4 / #a49c92) */
+.body { width: 100%; height: 100%; background: #ebe7df; overflow: hidden; display: flex; transition: background .5s; }
+.bodyDim { background: #75716b; } /* 랜턴 꺼짐: 배경색을 어둡게 → 조명 꺼진 느낌 (2026-11-10 사장님 "더 어둡게" → #9e9a93에서 낮춤) */
+
+/* ── 가로 스크롤 상자 ── */
+.pano { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; container-type: size; overscroll-behavior-x: contain; }
+
+/* ── 그림 무대: 원본 비율 2016:1472 유지. 버튼 위치가 %라서 크기가 바뀌어도 제자리 ── */
+/* 라운지·바 두 장면이 옆으로 이어 붙어 있음 */
+.scene {
+  position: relative; flex: none; margin-block: auto;
+  aspect-ratio: 2016 / 1472;
+  height: min(100cqh, 100cqw * 1472 / 2016);                 /* 컴퓨터: 장면 하나가 화면 안에 통째로 */
+  /* 컴퓨터: 장면 하나가 화면 한 칸을 차지하도록 좌우 여백 (그림은 가운데) */
+  margin-inline: calc((100cqw - min(100cqh * 2016 / 1472, 100cqw)) / 2);
+  scroll-snap-align: center;
+}
+/* 컴퓨터(가로 화면 + 마우스): 스크롤하면 장면 단위로 딱딱 넘어감 */
+@media (orientation: landscape) and (pointer: fine) { .pano { scroll-snap-type: x mandatory; } }
+/* 폰 세로 화면: 높이를 꽉 채우고 넘치는 가로는 손가락으로 밀어서 봄 (두 장면이 이어진 파노라마) */
+@media (orientation: portrait) { .scene { height: 100cqh; margin-inline: 0; } }
+
+/* 폰 세로 (2026-11-25): 라운지 한 화면 · 바 한 화면, 옆으로 한 번 밀면 다음 장면. 자리 = phone.ts (PHONE_ON = false 면 위의 예전 방식) */
+@media (orientation: portrait) {
+  .body[data-phone="stack"] .pano { scroll-snap-type: x mandatory; }
+  .body[data-phone="stack"] .scene {
+    aspect-ratio: 1080 / 1920; height: min(100cqh, 100cqw * 1920 / 1080);
+    margin-inline: calc((100cqw - min(100cqh * 1080 / 1920, 100cqw)) / 2); scroll-snap-stop: always;
+  }
+  .body[data-phone="stack"] .arrow { top: calc(4px + env(safe-area-inset-top, 0px)); left: auto; right: 10px; transform: none; } /* 가운데 두면 랜턴을 가려서 오른쪽 위로 */
+}
+
+/* 폰 세로 "look" (2026-11-25): 원래 그림 그대로 라운지 위 · 바 아래, 누르면 통째로 커지며 다가감 (lib/useLook.ts) */
+.world { display: contents; }
+.whole { display: none; }
+@media (orientation: portrait) {
+  .body[data-phone="look"] .pano { display: block; overflow: hidden; touch-action: none; }
+  .body[data-phone="look"] .world { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; width: 100%; height: 100%; transform-origin: 0 0; padding-top: 6px; }
+  .body[data-phone="look"] .scene { width: min(100cqw, (100cqh - 92px) / 2 * 2016 / 1472); height: auto; margin: 26px 0 0; }
+  .body[data-phone="look"] .scene::before { content: attr(aria-label); position: absolute; left: 4.5%; top: -24px; font-size: 24px; line-height: 1; letter-spacing: .04em; color: #3a2a18; pointer-events: none; }
+  .body[data-phone="look"] .sceneName, .body[data-phone="look"] .arrow { display: none; }
+  .body[data-phone="look"] .whole {
+    display: block; position: fixed; right: 14px; top: calc(14px + env(safe-area-inset-top, 0px)); z-index: 7; padding: 8px 15px;
+    border: 1.5px solid #3a2a18; border-radius: 999px; background: rgba(235, 231, 223, .9); color: #3a2a18; font: 600 14px/1.2 system-ui, sans-serif; cursor: pointer;
+  }
+}
+
+/* 그림 버튼: 기본 버튼 모양 지우기 */
+.hot { background: none; border: 0; padding: 0; }
+.hot:focus-visible { outline: 2px dashed #b5501f; outline-offset: 4px; }
+.hot img { user-select: none; -webkit-user-drag: none; }
+/* 바 선반 4개 = 한 덩어리: 하나에 마우스 올리면 넷이 같이 커짐 (모두 같은 술 메뉴 창, 2026-11-23) */
+.scene:has(.shelf:hover) .shelf, .scene:has(.shelf:focus-visible) .shelf { transform: scale(1.06); }
+/* 바 케이크 + 컵 = 한 덩어리 "메뉴" (2026-11-25) */
+.scene:has(.menu:hover) .menu, .scene:has(.menu:focus-visible) .menu { transform: scale(1.06); }
+
+/* 누를 수 없는 장식 (카운터 선) */
+.deco { position: absolute; pointer-events: none; user-select: none; }
+picture.deco img { width: 100%; height: 100%; display: block; }
+/* LP장: 커질 때 윗선은 제자리 (위에 있는 랜턴·라디오와 안 겹치게, 랜턴은 같이 안 움직임 — 2026-11-25) */
+.lpshelf { transform-origin: 50% 2%; }
+/* 소파: 누르는 범위를 소파 모양대로 오려서 뒤의 트리와 안 겹치게, 커질 때 윗선·스탠드 기둥 자리는 제자리 (2026-11-25) */
+.sofa { clip-path: polygon(0.0% 18.7%, 0.9% 14.3%, 3.8% 7.5%, 6.8% 2.5%, 9.3% 0.0%, 17.0% 0.0%, 29.8% 0.9%, 40.4% 5.3%, 48.1% 13.1%, 53.9% 13.1%, 62.3% 8.7%, 78.8% 6.9%, 100.0% 11.2%, 100.0% 100.0%, 0.0% 100.0%); transform-origin: 54% 3%; }
+/* DJ 부스: 누르는 범위를 그림 모양대로 오림 (네모 왼쪽 아래 빈 곳이 선물 상자를 덮어서, 2026-11-25). vinyl 그림을 바꾸면 다시 재기 */
+.vinyl { clip-path: polygon(0% 0%, 20% 0%, 30% 3%, 45% 10%, 58% 17%, 59% 40%, 64% 44%, 64% 54%, 70% 55%, 84% 60%, 96% 68%, 100% 75%, 100% 88%, 90% 92%, 76% 95%, 67% 95%, 64% 88%, 49% 73%, 34% 58%, 26% 49%, 18% 43.5%, 8% 36.5%, 0% 30%); }
+/* LP장 위 랜턴: 불 끄면 불꽃이 켜지고 둘레로 빛이 번짐 (살짝 일렁임, 2026-11-25) */
+.lantern > img { position: relative; }
+.lantern .lanternLit { position: absolute; inset: 0; opacity: 0; transition: opacity .25s ease; }
+.lanternGlow { position: absolute; left: 50%; top: 56%; width: 460%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .25s ease;
+  background: radial-gradient(closest-side, rgba(255, 214, 138, .62), rgba(255, 206, 118, .3) 28%, rgba(255, 200, 105, .1) 60%, transparent); }
+.lanternOn .lanternLit { opacity: 1; transition: opacity .5s ease .15s; }
+.lanternOn .lanternGlow { opacity: 1; transition: opacity .9s ease .15s; animation: lanternFlicker 3.6s ease-in-out 1.1s infinite; }
+@keyframes lanternFlicker { 0%, 100% { opacity: 1; } 18% { opacity: .86; } 30% { opacity: .97; } 52% { opacity: .82; } 70% { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { .lanternOn .lanternGlow { animation: none; } }
+/* 불 끄면 못 누르는 라운지·바 그림들 (라디오·랜턴 빼고) */
+.asleep { pointer-events: none; }
+/* 라운지 그림에 붙은 크리스마스 장식은 그 그림이 커질 때 같이 커짐 (Xmas.tsx data-follow) */
+.scene:has([data-id="letters"]:hover) [data-follow="letters"], .scene:has([data-id="lpshelf"]:hover) [data-follow="lpshelf"], .scene:has([data-id="gift"]:hover) [data-follow="gift"], .scene:has([data-id="gift"]:focus-visible) [data-follow="gift"] { transform: scale(1.06); }
+
+/* 장면 이름표 (왼쪽 위, 지금 보는 장면) — 글꼴 Anton (2026-11-23, 예전 오른쪽 아래 "Lounge / Bar" 글씨 대신) */
+.sceneName {
+  position: fixed; left: 44px; top: calc(34px + env(safe-area-inset-top, 0px)); z-index: 7;
+  font-size: 34px; line-height: 1; letter-spacing: .04em; color: #3a2a18; pointer-events: none;
+}
+/* 폰: 조금 작게·덜 띄움 */
+@media (max-width: 700px) { .sceneName { left: 24px; top: calc(22px + env(safe-area-inset-top, 0px)); font-size: 28px; } }
+/* 넘기기 화살표: 라운지 = 오른쪽 가운데, 바 = 왼쪽 가운데 */
+.arrow {
+  position: fixed; top: 50%; transform: translateY(-50%); z-index: 7;
+  width: 64px; height: 64px; padding: 10px; border: none; background: none; cursor: pointer; color: #3a2a18;
+}
+.arrow svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.arrow:hover { color: #b5501f; }
+.arrow:focus-visible { outline: 2px dashed #b5501f; outline-offset: 2px; }
+.arrowRight { right: 10px; }
+.arrowLeft { left: 10px; }
+.arrowRight:hover svg { transform: translateX(3px); }
+.arrowLeft:hover svg { transform: translateX(-3px); }
+.arrow svg { transition: transform .15s ease; }
+
+@media (prefers-reduced-motion: reduce) { .body { transition: none; } }

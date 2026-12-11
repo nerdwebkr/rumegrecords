@@ -1,0 +1,41 @@
+// ── 산타 룰렛 상품과 확률 (SantaGame.tsx 가 씀) ── 2026-11-25 사장님
+// percent = 확률(%). 다 더해서 100이 되게 하기. 룰렛 칸 크기도 이 숫자대로 저절로 바뀜
+export type Prize = {
+  id: string;
+  name: string;      // 쿠폰에 크게 나오는 이름
+  wheel: string[];   // 룰렛 칸 글씨 (줄마다 하나)
+  percent: number;
+  color: string;     // 룰렛 칸 색
+  note: string;      // 쿠폰 아래 작은 안내 (빈칸이면 안 나옴)
+};
+
+export const PRIZES: Prize[] = [
+  { id: "none",   name: "꽝",                 wheel: ["꽝"],                    percent: 31, color: "#e3dccf", note: "" },
+  { id: "photo",  name: "폴라로이드 사진",    wheel: ["폴라로이드"],            percent: 20, color: "#cfa24a", note: "직원이 폴라로이드 한 장을 찍어 드려요" },
+  { id: "bite",   name: "이달의 바이츠",      wheel: ["이달의", "바이츠"],      percent: 15, color: "#b9554c", note: "" },
+  { id: "custom", name: "랜덤 커스텀 바이츠", wheel: ["랜덤 커스텀", "바이츠"], percent: 15, color: "#7f9a69", note: "무엇이 나올지는 직원 마음대로" },
+  { id: "sale",   name: "20% 즉시 할인",      wheel: ["20%", "즉시 할인"],      percent: 15, color: "#7f9fae", note: "메뉴 하나에 쓸 수 있어요" },
+  { id: "drink",  name: "이달의 술",          wheel: ["이", "달", "의", "술"],  percent: 4,  color: "#57765a", note: "성인만 받을 수 있어요 (신분증 확인)" },
+];
+
+// 룰렛에 놓이는 순서. 같은 상품을 두 번 적으면 칸이 둘로 나뉨 (꽝 31% → 15.5% 두 칸)
+const ORDER = ["none", "bite", "photo", "custom", "drink", "none", "sale", "photo"];
+
+// 룰렛 칸: from·to = 맨 위에서 시계 방향으로 잰 각도
+type Slice = { prize: Prize; from: number; to: number };
+export const SLICES: Slice[] = [];
+let end = 0;
+for (const id of ORDER) {
+  const prize = PRIZES.find((p) => p.id === id)!;
+  const size = (prize.percent / ORDER.filter((x) => x === id).length) * 3.6;
+  SLICES.push({ prize, from: end, to: end + size });
+  end += size;
+}
+
+// 뽑기: 룰렛 어느 각도에서 멈출지 고름 (칸 크기 = 확률). 칸 경계에 애매하게 걸리지 않게 안쪽에서 멈춤
+export function draw(): { slice: Slice; angle: number } {
+  const r = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  const a = r() * end;
+  const slice = SLICES.find((s) => a >= s.from && a < s.to) ?? SLICES[SLICES.length - 1];
+  return { slice, angle: slice.from + (slice.to - slice.from) * (0.15 + r() * 0.7) };
+}

@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import NavButtons from "./NavButtons";
+import { popFont, uiFont } from "./fonts";
+import { moveBy, newDodge, step as stepDodge } from "./santaDodge";
+import { STAFF_PHOTOS, makeDrawer, staffFaces } from "./santaDraw";
+import styles from "./SantaGame.module.css";
+
+// ── 바 선물 상자 = 이스터에그 (그림 목록에 없고 마우스를 올려도 안 커짐, 누르면 바 위에 작은 창, hash #santa) ── 2026-11-28 사장님
+// 캐릭터 생성 없이 바로: 졸라맨 사장님이 별을 피해 우주를 유영 (2~4호기도 떠다니는데 닿으면 끝). 오른쪽 위 = 버틴 초
+// 30초(santaDodge.ts GOAL)를 버티면 갑자기 깜짝 선물 = "직원의 특별 선물 쿠폰" 창 (랜딩의 "마포갈비 아주머니의 분노" 창과 같은 모양) → 직원에게 보여 줌
+// (그 전 = 셀카 캐릭터 생성 + 내 UFO로 1~4호기를 구해 지구로 + 편지 봉투에서 나오는 쿠폰 art/santa/*.ufo.*.backup.txt · 그 전 = 코인 미로 … art/santa/*.backup.txt)
+// 화면 = 크림색 바탕 + 먹선, 게임 판만 우주
+// 하루(한국 시간 새벽 5시~다음 날 새벽 5시)에 한 번. 새벽 5시가 지나면 쿠폰이 사라지고 다시 할 수 있음 (2026-11-25 사장님)
+// 게임 규칙·숫자 = santaDodge.ts / 그림·2~4호기 사진 = santaDraw.ts / 쿠폰 내용 = 아래 GIFT
+// 기억 = 이 폰·이 브라우저에만 (localStorage rumegSanta) : 서버·DB 는 안 씀
+
+type Save = { day: string; no?: string; used?: string }; // 날짜 · 쿠폰 번호(선물 받으면 생김) · 직원이 확인한 시각
+// 직원의 특별 선물 — 사장님이 무엇을 줄지 정하면 이름 바꾸기. 제목 글자를 바꾸면 글꼴 다시 만들기 (art/font_subset.js pop)
+const GIFT = { title: "직원의 특별 선물 쿠폰", name: "랜덤 바이츠", say: "깜짝 선물!" };
+type At = { x: number; y: number };
+const KEY = "rumegSanta";
+const TEST = process.env.NODE_ENV === "development"; // 개발 서버(localhost)에서만 true → 시험용 버튼. 배포하면 저절로 false (버튼 안 보임)
+const RESET_HOUR = 5; // 하루가 바뀌는 시각 (한국 시간 새벽 5시)
+
+// 한국 시간 (손님 폰이 어느 나라 시간이든)
+const ymd = (ago = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() - ago * 3600000); // 2026-12-01
+const today = () => ymd(RESET_HOUR); // 게임의 "오늘" = 5시간 전의 날짜 → 새벽 4시 59분까지는 어제
+const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(); // 21:05:09
+const until = () => { const [, mm, dd] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() + (24 - RESET_HOUR) * 3600000).split("-"); return `${+mm}월 ${+dd}일 새벽 ${RESET_HOUR}시까지`; }; // 다음 새벽 5시
+const newNo = () => String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000)); // 쿠폰 번호 8자리
+
+function load(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
+    if (s?.day === today()) return s; // 어제 것은 버림
+  } catch {}
+  return { day: today() };
+}
+
+export default function SantaGame({ onClose }: { onClose: () => void }) {
+  const [save, setSave] = useState<Save>(load);
+  const [fresh, setFresh] = useState(false); // 방금 받았음 → 쿠폰 창이 톡 튀어나옴
+  const [round, setRound] = useState(0);     // 시험용 버튼을 누를 때마다 새로 시작
+  const keepSave = (s: Save) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} setSave(s); };
+
+  // 새벽 5시가 지나면 처음으로 (다른 탭에서 바뀐 것도 맞춤)
+  useEffect(() => {
+    const check = () => setSave((s) => { if (s.day === today()) return s; setFresh(false); return { day: today() }; });
+    const timer = setInterval(check, 1000);
+    const other = (e: StorageEvent) => { if (e.key === KEY) setSave(load()); };
+    window.addEventListener("storage", other);
+    return () => { clearInterval(timer); window.removeEventListener("storage", other); };
+  }, []);
+
+  // 30초 버팀 → 갑자기 깜짝 선물 쿠폰
+  const got = () => { setFresh(true); keepSave({ day: today(), no: newNo() }); };
+  // 시험용: 하루 한 번 제한 없이 다시 하기 (coupon = 바로 쿠폰)
+  const again = (coupon: boolean) => { setRound((n) => n + 1); if (coupon) got(); else { setFresh(false); keepSave({ day: today() }); } };
+
+  return (
+    <div className={`${styles.screen} ${uiFont.className}`}>
+      {/* 게임 창 (쿠폰을 받으면 그 위에 쿠폰 창이 뜸, 게임 창은 뒤에 멈춘 채로) */}
+      <div className={styles.win} role="dialog" aria-label="우주 유영">
+        <NavButtons className={styles.back} onExit={onClose} />
+        {!save.no ? <Dodge key={`${round} ${save.day}`} onWin={got} /> : <Dodge key="done" frozen />}
+      </div>
+      {save.no && <Gift key={save.no} save={save} fresh={fresh} onUsed={() => keepSave({ ...save, used: clock().slice(0, 5) })} onClose={onClose} />}
+      {TEST && (
+        <div className={styles.test}>
+          <span>시험용 (배포하면 안 보임)</span>
+          <button type="button" onClick={() => again(false)}>게임 처음부터</button>
+          <button type="button" onClick={() => again(true)}>쿠폰부터</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 캔버스를 화면 크기(× 화면 배율)에 맞추고 매 장면 frame(지난 시간, 그림 도구). 그림은 santaDraw.ts
+function useCanvas(frame: (dt: number, draw: ReturnType<typeof makeDrawer>) => void) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fn = useRef(frame);
+  useEffect(() => { fn.current = frame; });
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const d = makeDrawer(ctx);
+    let raf = 0, last = performance.now();
+    const fit = () => { const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); // 다른 탭에 갔다 와도 한꺼번에 흐르지 않게
+      last = now;
+      if (cv.width) fn.current(dt, d);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+  return ref;
+}
+
+// ── 우주 유영 ── 졸라맨 사장님으로 별과 2~4호기를 피해 30초 버티기. 규칙 = santaDodge.ts
+// 맞으면 0.6초 깜빡이고 저절로 처음부터 (문구 없음, 끝없이 다시 — 그만하려면 홈·← , 2026-11-28 사장님)
+// 폰 = 화면 아무 데나 대고 끌기(끈 만큼 따라 움직임), 컴퓨터 = 방향키(또는 WASD)를 누르고 있기. frozen = 쿠폰을 받은 뒤 뒤에 멈춰 있는 판
+function Dodge({ onWin, frozen = false }: { onWin?: () => void; frozen?: boolean }) {
+  const game = useRef(newDodge());
+  const [staff] = useState(staffFaces);
+  const won = useRef(false);
+  const view = useRef({ s: 1, ox: 0, oy: 0 }), drag = useRef<At | null>(null), keys = useRef(new Set<string>()), clock = useRef(0);
+
+  const ref = useCanvas((dt, d) => {
+    const g = game.current;
+    if (!frozen) stepDodge(g, dt);
+    clock.current += dt;
+    view.current = d.drawDodge(g, staff, clock.current);
+    if (g.mode === "hit" && g.modeT > 0.6) { const n = newDodge(); n.mode = "play"; n.key = { ...g.key }; game.current = n; } // 저절로 처음부터 (누르던 방향키는 그대로)
+    if (g.mode === "win" && !won.current) { won.current = true; onWin?.(); } // 30초 → 갑자기 깜짝 선물
+  });
+
+  // 방향키: 누르고 있는 동안 계속
+  useEffect(() => {
+    if (frozen) return;
+    const aim = () => { const k = keys.current, g = game.current; g.key = { dx: (k.has("r") ? 1 : 0) - (k.has("l") ? 1 : 0), dy: (k.has("d") ? 1 : 0) - (k.has("u") ? 1 : 0) }; if ((g.key.dx || g.key.dy) && g.mode === "ready") moveBy(g, 0.01, 0); };
+    const name = (e: KeyboardEvent) => ({ ArrowRight: "r", ArrowLeft: "l", ArrowDown: "d", ArrowUp: "u", d: "r", a: "l", s: "d", w: "u" } as Record<string, string>)[e.key.length > 1 ? e.key : e.key.toLowerCase()];
+    const down = (e: KeyboardEvent) => { const n = name(e); if (n) { e.preventDefault(); keys.current.add(n); aim(); } };
+    const up = (e: KeyboardEvent) => { const n = name(e); if (n) { keys.current.delete(n); aim(); } };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, [frozen]);
+  // 손가락으로 끌기: 끈 만큼 판 단위로 바꿔서 움직임
+  const move = (e: React.PointerEvent) => {
+    const p = drag.current; if (!p || frozen) return;
+    moveBy(game.current, (e.clientX - p.x) / view.current.s * 1.15, (e.clientY - p.y) / view.current.s * 1.15);
+    drag.current = { x: e.clientX, y: e.clientY };
+  };
+
+  return (
+    <main className={styles.maze}>
+      <div className={styles.field} onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+        <canvas ref={ref} aria-label="우주 유영: 별과 2~4호기를 피해 사장님을 움직이세요" />
+      </div>
+    </main>
+  );
+}
+
+// ── 깜짝 선물 = 직원의 특별 선물 쿠폰 창 ── 랜딩 "마포갈비 아주머니의 분노" 창과 같은 모양 (2026-11-28 사장님)
+// 하늘색 테두리 흰 창 · 회색 테두리 제목 칸(주황 검은고딕) · 왼쪽 1호기 얼굴 + 오른쪽 "깜짝 선물!" · 랜덤 바이츠 / 아래 쿠폰 정보 + 직원 확인
+// fresh = 방금 받음 → 톡 튀어나옴 (새로고침이면 그냥 떠 있음). 사진 = santaDraw.ts STAFF_PHOTOS[0] (없으면 바 그림의 직원 전신 staff.webp)
+function Gift({ save, fresh, onUsed, onClose }: { save: Save; fresh: boolean; onUsed: () => void; onClose: () => void }) {
+  const [now, setNow] = useState(clock);         // 움직이는 시계 = 캡처한 사진이 아니라는 표시
+  const [asking, setAsking] = useState(false);   // "직원 확인"을 한 번 누른 상태
+  const pic = STAFF_PHOTOS[0] || "/images/page2/staff.webp"; // 1호기 사진 (없으면 바 그림의 직원 전신)
+  useEffect(() => { const timer = setInterval(() => setNow(clock()), 500); return () => clearInterval(timer); }, []);
+  const no = save.no ?? "";
+  return (
+    <div className={styles.popBg}>
+      <div className={`${styles.pop} ${fresh ? styles.popFresh : ""} ${save.used ? styles.usedCon : ""}`} role="dialog" aria-label={GIFT.title}>
+        <button type="button" className={styles.popX} onClick={onClose} aria-label="닫기">✕</button>
+        <div className={`${styles.popHead} ${popFont.className}`}>{GIFT.title}</div>
+        <div className={styles.popBody}>
+          <img className={`${styles.popPic} ${STAFF_PHOTOS[0] ? "" : styles.popArt}`} src={pic} alt="직원" />
+          <div className={styles.popSay}><b>{GIFT.say}</b><span>{GIFT.name}</span></div>
+        </div>
+        <dl className={styles.rows}>
+          <div><dt>쓰는 곳</dt><dd>루멕 매장</dd></div>
+          <div><dt>유효 기간</dt><dd>{until()}</dd></div>
+          <div><dt>쿠폰 번호</dt><dd>{no.slice(0, 4)} {no.slice(4)}</dd></div>
+          <div><dt>지금 시각</dt><dd className={styles.clock}>{now}</dd></div>
+        </dl>
+        {save.used && <span className={styles.stamp}>사용 완료<br />{save.used}</span>}
+        <div className={styles.foot}>
+          {!save.used && (asking
+            ? <div className={styles.ask}><p>직원만 눌러 주세요. 사용 완료로 바꿀까요?</p><button type="button" onClick={onUsed}>네, 사용 완료</button><button type="button" onClick={() => setAsking(false)}>아니요</button></div>
+            : <><p>이 화면을 직원에게 보여 주세요</p><button type="button" className={styles.staffBtn} onClick={() => setAsking(true)}>직원 확인</button></>)}
+        </div>
+      </div>
+    </div>
+  );
+}

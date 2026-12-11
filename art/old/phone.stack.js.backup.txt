@@ -1,0 +1,104 @@
+// ── 폰 세로 화면 "stack" 배치 (app/main/phoneMode.ts 참고 — 지금은 "look" 을 씀) (2026-11-25 사장님 "휴대폰에서 많이 움직여야 해" → 라운지 한 화면 · 바 한 화면) ──
+// 세로 무대 1080×1920 에 원래 그림(2016×1472)들을 다시 놓음. 그림은 그대로, 자리와 크기만 바꿈
+//   만드는 것: app/main/phone.ts (자리 목록, %) + public/images/page2/room_m.webp (사장님 방 선을 잘라 세로로 이어 붙인 것)
+// 자리를 옮기려면 아래 숫자를 고치고: node art/phone.js   (node art/phone.js 파일.png = 미리보기 그림도 저장)
+const sharp = require("sharp"), fs = require("fs"), path = require("path");
+const ROOT = path.join(__dirname, ".."), W = 1080, H = 1920, BW = 2016, BH = 1472;
+
+// 원래 자리 (page.tsx · xmasPieces.ts 에서 읽음)
+const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+const num = (s) => s.split(",").map(Number);
+const px = (p) => [(p[0] * BW) / 100, (p[1] * BH) / 100, (p[2] * BW) / 100, (p[3] * BH) / 100];
+const src = read("app/main/objs.ts"), obj = {}, scene = {};
+for (const [n, part] of [["page1", src.split("const PAGE1")[1].split("const PAGE2")[0]], ["page2", src.split("const PAGE2")[1]]])
+  for (const m of part.matchAll(/id: "(\w+)",\s*img: "([^"]*)",\s*pos: \[([^\]]+)\]/g)) { obj[m[1]] = { img: m[2].split("?")[0], pos: px(num(m[3])) }; scene[m[1]] = n; }
+const xmas = {};
+for (const m of read("components/xmasPieces.ts").matchAll(/name: "(\w+)", pos: \[([^\]]+)\], scene: (\d)(.*)/g)) xmas[m[1]] = { pos: px(num(m[2])), scene: +m[3], back: m[4].includes("back: true"), night: m[4].includes("night: true") };
+
+const PHONE = {}, XMAS = {};
+// 한 묶음: 원래 (ox, oy) 자리가 (nx, ny) 로, 크기는 k배
+const group = (ox, oy, nx, ny, k, objs, pieces = []) => {
+  const mv = ([x, y, w, h]) => [(x - ox) * k + nx, (y - oy) * k + ny, w * k, h * k];
+  for (const id of objs) PHONE[id] = mv(obj[id].pos);
+  for (const n of pieces) XMAS[n] = mv(xmas[n].pos);
+};
+const one = (id, nx, ny, k) => group(obj[id].pos[0], obj[id].pos[1], nx, ny, k, [id]);
+const oneX = (n, nx, ny, k) => group(xmas[n].pos[0], xmas[n].pos[1], nx, ny, k, [], [n]);
+
+// ── 라운지 ──
+group(90, 40, 46, 132, 0.8, [], ["branch", "ball1", "ball2", "mush1", "cone1", "tree1", "ball3", "mush2", "star1", "cone2"]); // 위: 전나무 가지 + 매단 것
+group(1586, 78, 965, 232, 0.72, [], ["disco", "sparkA", "sparkB"]);                                                          // 미러볼
+group(496, 309, 46, 525, 1, ["letters"], ["wire1", "lights1A", "lights1B"]);                                                  // 편지 액자 + 꼬마전구
+one("frame_sub", 548, 498, 1); one("frame_main", 548, 700, 1); one("shirt", 752, 428, 1);
+group(100, 566, 6, 878, 0.95, ["lamp", "sofa"], ["tree", "tree_lightsA", "tree_lightsB", "tree_star"]);                       // 트리 + 스탠드 + 소파
+group(1480, 622, 588, 1030, 0.9, ["lpshelf", "lantern", "radio"], ["wire2", "lights2A", "lights2B"]);                         // LP장 + 랜턴 + 라디오
+one("guest", 84, 1500, 0.76);
+
+// ── 바 ──
+group(312, 168, 258, 168, 0.8, [], ["bar_wire", "bar_lightsA", "bar_lightsB"]);
+oneX("bar_star2", 40, 205, 0.85); oneX("bar_ball2", 150, 196, 0.85); oneX("bar_wreath", 590, 285, 0.68);
+one("shelf_1", 300, 262, 1); one("shelf_3", 712, 262, 0.98); one("shelf_2", 296, 528, 1); one("shelf_4", 690, 512, 1);
+one("coffee", -6, 880, 0.95); one("vinyl", 300, 800, 0.83); one("staff", 388, 1222, 0.9);
+group(1330, 290, 724, 684, 0.52, [], ["bar_branch", "bar_ball", "bar_star", "bar_cone"]);
+one("cake", 178, 1612, 1); one("cup", 518, 1640, 1);
+group(1222, 1140, 800, 1596, 1, ["gift"], ["bar_gift"]);
+group(432, 1150, 56, 1612, 0.95, [], ["bar_candle", "bar_flame"]);
+PHONE.room = [0, 0, W, H];
+
+// 방 선: 사장님 그림(room)에서 조각을 잘라 세로 무대에 놓음 [왼쪽, 위, 오른쪽, 아래] → 놓을 자리 x, y, 크기
+const CUTS = [
+  [[40, 150, 1300, 556], 8, 128, 0.83],     // 천장 + 왼쪽·오른쪽 벽 모서리
+  [[1366, 328, 2000, 985], 716, 696, 0.56], // 창
+  [[1299, 343, 1376, 470], 640, 738, 0.75], // 벽 레코드
+  [[392, 728, 900, 870], 318, 1196, 0.52],  // 카운터 뒤쪽 선
+  [[356, 1110, 1460, 1200], -10, 1520, 0.8],// 카운터 앞선
+  [[800, 1110, 910, 1200], 256, 1521, 0.8],  // 앞선에서 케이크에 가려 끊겨 있던 자리 메우기
+];
+
+(async () => {
+  const room = path.join(ROOT, "public/images/page2/room.webp"), parts = [];
+  for (const [[l, t, r, b], x, y, k] of CUTS) {
+    let buf = await sharp(room).extract({ left: l, top: t, width: r - l, height: b - t }).resize(Math.round((r - l) * k)).png().toBuffer();
+    const m = await sharp(buf).metadata(), cl = Math.max(0, -x), cw = Math.min(m.width - cl, W - Math.max(0, x));
+    if (cl || cw < m.width) buf = await sharp(buf).extract({ left: cl, top: 0, width: cw, height: m.height }).toBuffer();
+    parts.push({ input: buf, left: Math.max(0, x), top: y });
+  }
+  const { data, info } = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += 4) { data[i] = 31; data[i + 1] = 27; data[i + 2] = 24; data[i + 3] = Math.round(data[i + 3] / 17) * 17; } // 먹색 하나 + 투명도 16단계 (art/to_webp.js 처럼)
+  const out = await sharp(data, { raw: info }).webp({ lossless: true, effort: 6 }).toFile(path.join(ROOT, "public/images/page2/room_m.webp"));
+  console.log("room_m.webp", Math.round(out.size / 1024) + "KB");
+
+  const pc = ([x, y, w, h]) => `[${[x / W, y / H, w / W, h / H].map((v) => +(v * 100).toFixed(2)).join(", ")}]`;
+  const list = (o) => Object.entries(o).map(([k, v]) => `  ${k}: ${pc(v)},`).join("\n");
+  fs.writeFileSync(path.join(ROOT, "app/main/phone.ts"), `// 자동으로 만들어진 파일 (art/phone.js) — 폰 세로 화면 자리 (세로 무대 1080×1920 기준 %) — phoneMode.ts 가 "stack" 일 때만 씀
+type Pos = [number, number, number, number];
+// 그림 자리
+export const PHONE: Record<string, Pos> = {
+${list(PHONE)}
+};
+// 크리스마스 장식 자리 (여기 없는 장식은 폰에서 안 나옴)
+export const PHONE_XMAS: Record<string, Pos> = {
+${list(XMAS)}
+};
+`);
+
+  // 미리보기
+  if (process.argv[2]) {
+    const sheets = [];
+    for (const sc of [1, 2]) {
+      const L = [], put = async (file, [x, y, w, h]) => {
+        const bw = Math.round(w), bh = Math.round(h), l = Math.round(x), t = Math.round(y);
+        let b = await sharp(file).resize(bw, bh, { fit: "fill" }).png().toBuffer();
+        const cl = Math.max(0, -l), ct = Math.max(0, -t), cw = Math.min(bw - cl, W - Math.max(0, l)), ch = Math.min(bh - ct, H - Math.max(0, t));
+        if (cw > 0 && ch > 0) L.push({ input: await sharp(b).extract({ left: cl, top: ct, width: cw, height: ch }).toBuffer(), left: Math.max(0, l), top: Math.max(0, t) });
+      };
+      const x = async (back) => { for (const n in XMAS) if (xmas[n].scene === sc && xmas[n].back === back && !xmas[n].night) await put(path.join(ROOT, `public/images/xmas/${n}_d.webp`), XMAS[n]); };
+      await x(true);
+      for (const id in obj) if (scene[id] === "page" + sc && PHONE[id] && obj[id].img && id !== "radio") await put(path.join(ROOT, `public/images/page${sc}/${id === "room" ? "room_m.webp" : obj[id].img}`), PHONE[id]);
+      if (sc === 1) await put(path.join(ROOT, "public/images/page1/radio_body.webp"), PHONE.radio);
+      await x(false);
+      sheets.push(await sharp({ create: { width: W, height: H, channels: 3, background: "#ebe7df" } }).composite(L).png().toBuffer());
+    }
+    await sharp({ create: { width: W * 2 + 20, height: H, channels: 3, background: "#888" } }).composite([{ input: sheets[0], left: 0, top: 0 }, { input: sheets[1], left: W + 20, top: 0 }]).png().toBuffer().then((b) => sharp(b).resize(1300).toFile(process.argv[2]));
+  }
+})();

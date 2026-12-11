@@ -1,0 +1,130 @@
+/* ── 루멕 필터 사진 화면 ── */
+
+/* 화면 전체 흰 바탕 (나중에 루멕 내부 사진으로 교체: background에 url(...) 넣기) */
+.booth {
+  position: fixed; inset: 0; z-index: 100;
+  background: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 28px; padding: 16px;
+}
+
+/* 왼쪽 위 돌아가기 화살표 */
+.back { position: absolute; top: 8px; left: 8px; z-index: 2; color: #3a2a18; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+
+/* 폴라로이드 크기: 인스탁스 미니 비율(54:86). 화면 높이·너비 중 작은 쪽에 맞춤 */
+.stack {
+  position: relative;
+  width: min(78vw, calc(70vh * 54 / 86));
+  aspect-ratio: 54 / 86;
+}
+
+.card {
+  position: absolute; inset: 0;
+  background: #fbfaf6; border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 6px 18px rgba(0,0,0,.10);
+}
+/* 뒤에 깔린 빈 필름 두 장 (살짝 비뚤게) */
+.under2 { transform: translate(10px, 8px) rotate(3deg); }
+.under1 { transform: translate(-6px, 4px) rotate(-2deg); }
+.top { overflow: hidden; container-type: inline-size; } /* 안쪽 글씨 크기를 카드 너비 기준(cqw)으로 */
+
+/* 사진 칸 = 카드 안 46×62mm 자리 (위 7mm, 옆 4mm 여백) */
+.photo {
+  position: absolute;
+  left: 7.41%; top: 8.14%; width: 85.19%; height: 72.09%;
+  background: #1a1410; overflow: hidden;
+}
+.video {
+  width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); /* 거울처럼 보이게 */
+  display: block;
+}
+.error {
+  color: #fff4e0; font-size: 14px; line-height: 1.7; text-align: center;
+  padding: 0 18px; position: absolute; top: 50%; transform: translateY(-50%);
+}
+
+/* 아래 여백 = 카드 위에서 80.23%부터 끝까지 (저장 사진의 1380~1720 자리) */
+/* 날짜 크기·위치는 저장 사진에 들어가는 날짜와 맞춤 (cqw = 카드 너비의 1%) */
+.caption { position: absolute; left: 0; right: 0; top: 80.23%; bottom: 0; }
+.caption small {
+  position: absolute; right: 7.41%; bottom: 9%;
+  font-weight: normal; /* 바깥 Bold 물려받아 가짜 굵게 되는 것 막기 */
+  font-size: 3.15cqw; line-height: 1; color: #9a8a70;
+}
+
+/* 찍은 사진: 카드 전체를 덮음 */
+.result { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* 손글씨 칸: 아래 여백 위에 겹친 투명 캔버스 */
+.pad {
+  position: absolute; left: 0; top: 80.23%; width: 100%; height: 19.77%;
+  touch-action: none; /* 폰에서 쓸 때 화면이 같이 밀리지 않게 */
+  cursor: crosshair;
+}
+
+/* 손글씨 안내 + 되돌리기·지우기 */
+.tools {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+  margin-top: -12px; color: #5a3f26; font-size: 13px;
+  padding: 6px 14px; border-radius: 999px; background: rgba(255, 250, 240, .85); /* 그림 배경 위에서 글씨 잘 보이게 */
+}
+.tools button {
+  background: none; border: none; padding: 4px 2px; cursor: pointer;
+  font-family: inherit; font-size: 13px; color: #3a2a18; text-decoration: underline; text-underline-offset: 3px;
+}
+.tools button:disabled { opacity: .35; cursor: default; }
+
+/* 버튼 */
+.actions { display: flex; gap: 12px; }
+.actions button {
+  padding: 10px 26px; font-size: 15px; font-family: inherit; cursor: pointer;
+  background: #fff; color: #3a2a18; border: 1.5px solid #3a2a18; border-radius: 999px;
+}
+.actions .main { background: #3a2a18; color: #fff4e0; }
+.actions button:disabled { opacity: .4; cursor: default; }
+
+/* ── 사진 벽 ── */
+/* 도감을 화면 위아래 가운데에. safe = 화면보다 길어지면 위가 잘리지 않게 위부터 붙임 */
+.wall { justify-content: safe center; overflow-y: auto; padding: 64px 0; gap: 20px; }
+
+/* 도감·카메라 화면 배경 = 검정 (2026-11-10 사장님 "사진 말고 그냥 검정색으로").
+   그 전엔 사장님이 준 어두운 필름 사진 (art/album_bg_src.png → public/images/album_bg.webp, 파일은 남김) */
+.film { background: #262421; } /* 처음 #000 → "너무 새까매" → 살짝 밝은 따뜻한 먹색 */
+/* 도감(수첩) 화면 배경 = 라운지와 같은 쿨톤 베이지 (2026-11-10 사장님 "라운지 배경과 같게"). 밝은 바탕이라 ← 는 기본 진한 색 그대로 */
+.lounge { background: #ebe7df; }
+/* 편지 벽 위에 덮어 열린 도감: 뒤 편지 벽이 흐리게 비침 (2026-11-28) */
+.overlay { background: rgba(28, 24, 20, .62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.overlay .back { color: #f3ede2; }
+.film .back { color: #efe6d6; } /* 어두운 바탕이라 ← 를 밝게 */
+.film .actions button { background: transparent; color: #efe6d6; border-color: #efe6d6; }
+.film .actions .main { background: #efe6d6; color: #2a211b; }
+/* 관리자 숨은 입구 (도감 위 가운데, 안 보임). 제목 글씨는 사장님 요청으로 뺌 */
+.adminSpot {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: min(60vw, 420px); height: 56px; cursor: default;
+}
+/* 크게 보기 창 (도감 사진 누르면) */
+.zoomBg {
+  position: fixed; inset: 0; z-index: 30;
+  background: rgba(30, 20, 10, .72);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  cursor: zoom-out;
+}
+.zoomImg {
+  max-width: min(92vw, 520px); max-height: 86vh; width: auto; height: auto; display: block;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); cursor: default;
+}
+.zoomClose {
+  position: absolute; top: 14px; right: 18px;
+  background: none; border: none; color: #fff; font-size: 26px; cursor: pointer;
+}
+
+/* (예전 카메라로 가는 버튼 = 카메라 든 여자 그림 .cameraBtn → "사진찍기" 글씨 .cameraText, 2026-11-28 둘 다 뺌 — 이제 도감 빈 칸의 + , PhotoAlbum.module.css .add) */
+
+/* 사진 빼기 ✕ (내 사진·관리자 모드일 때만 보임). 비닐 반사광(z 2) 위에 오게 z 4 */
+.del {
+  position: absolute; top: 6px; right: 6px; z-index: 4;
+  width: 26px; height: 26px; border-radius: 50%; border: none;
+  background: rgba(58,42,24,.8); color: #fff; cursor: pointer; font-size: 13px;
+}

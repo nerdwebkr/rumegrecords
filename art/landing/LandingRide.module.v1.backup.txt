@@ -1,0 +1,21 @@
+/* 첫 화면(랜딩) — 선 그려 산타를 루멕 문으로 (LandingRide.tsx). 바탕 = 라운지와 같은 크림색 */
+.stage { position: fixed; inset: 0; overflow: hidden; background: #ebe7df; color: #1f1b18; user-select: none; -webkit-user-select: none; }
+.shop { position: absolute; height: auto; pointer-events: none; }
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+/* 산타가 문에 닿으면 문 유리가 환해짐 */
+.door { position: absolute; pointer-events: none; border-radius: 2px; background: radial-gradient(ellipse at 50% 45%, rgba(255, 244, 205, .95), rgba(255, 220, 140, .5) 60%, rgba(255, 220, 140, 0) 100%); opacity: 0; transition: opacity .5s ease; }
+.doorOn { opacity: 1; }
+.head { position: absolute; left: 28px; top: 22px; pointer-events: none; }
+.head h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.head p { margin: 6px 0 0; font-size: 15px; color: #5c564d; }
+.clear { position: absolute; right: 22px; bottom: 20px; padding: 8px 16px; border: 1.5px solid #1f1b18; border-radius: 999px; background: #fdf9f3; color: #1f1b18; font: inherit; font-size: 14px; cursor: pointer; }
+.clear:disabled { opacity: .4; cursor: default; }
+/* 끝: 화면이 라운지 바탕색으로 밝아짐 → /main */
+.fade { position: absolute; inset: 0; background: #ebe7df; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+.fadeOn { opacity: 1; pointer-events: auto; }
+@media (max-width: 700px) {
+  .head { left: 18px; top: 16px; }
+  .head h1 { font-size: 22px; }
+  .head p { font-size: 14px; }
+  .clear { right: 14px; bottom: 14px; }
+}

@@ -1,0 +1,200 @@
+/* ── LP장 화면 = 선반·턴테이블이 있는 방 (LpWall.tsx, 2026-11-29) ──
+   방 그림 public/images/lp/room.webp (3000×1317, art/lp/shelf/room.js) = 가운데 원래 사진(폭 736) + 양옆 이어 만든 벽 + 길이 2배·낮은 장식장 + 늘린 선반 레일 + 바닥
+   사진 자리(.photo) = 화면 높이에 맞추되 폰처럼 좁으면 화면 폭에 맞춤 → 방 그림(.room)은 그 자리 기준으로 양옆으로 넓게 깔림
+   그 위에 LP 표지·턴테이블 판 등을 % 자리로 올림 (cqw = 사진 폭의 1%, 글씨 크기에 씀)
+   그림을 다시 만들면 아래 room.webp?v= 올리기 */
+.wall {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(#d4c3b6 0 50%, #6f5c47 50% 100%); /* 폰에서 방 그림 위아래로 남는 띠 = 방 그림 맨 위 벽 색 · 맨 아래 바닥 색 */
+}
+.room { position: absolute; top: 0; height: 100%; left: -153.804%; width: 407.609%; /* 3000/736 = 방 그림 폭 ÷ 사진 폭, 1132/736 = 사진 왼쪽까지 */
+  background: url("/images/lp/room.webp?v=7") center / 100% 100% no-repeat; pointer-events: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(transparent, #000 4%, #000 96%, transparent); } /* 위아래 끝은 띠 색으로 스르르 (폰에서 경계 안 보이게) */
+/* ← · 홈 = LP장(아래 장식장) 왼쪽 끝에 맞춰 위쪽에 (LP장 화면만, 2026-11-29 사장님). 밝은 벽 위라 어둡게
+   --pw = 사진 폭 (.photo 와 같은 식), 장식장 왼쪽 끝 = 사진 왼쪽에서 사진 px 382 만큼 왼쪽 (art/lp/shelf/room.js CX0 - PANEL). 폰처럼 화면 밖이면 화면 왼쪽 8px */
+.back { --pw: min(100vw, calc(100svh * 736 / 1317)); position: absolute; top: 8px; left: max(8px, calc((100vw - var(--pw)) / 2 - var(--pw) * 382 / 736)); z-index: 3; color: #2a211b; }
+.photo { position: relative; container-type: inline-size; width: min(100vw, calc(100svh * 736 / 1317)); aspect-ratio: 736 / 1317; flex: none; }
+
+/* 선반 LP = 루멕 LP 표지 (사진의 따뜻한 빛에 맞춰 살짝 바랜 색 + 벽에 기댄 그림자) */
+.cover {
+  position: absolute; padding: 0; border: none; background: #1d1915; cursor: pointer;
+  box-shadow: 0 .6cqw 1.2cqw rgba(30, 20, 10, .35);
+  transform-origin: 50% 100%; transition: transform .2s ease, box-shadow .2s ease;
+}
+.cover:hover, .cover:focus-visible { transform: translateY(-1.2cqw) rotate(-1deg); box-shadow: 0 1.6cqw 2.4cqw rgba(30, 20, 10, .4); } /* 선반에서 살짝 들어 올림 */
+.one, .quad { position: absolute; inset: 0; display: grid; overflow: hidden; }
+.quad { grid-template-columns: 1fr 1fr; gap: .4cqw; background: #1d1915; } /* 전체 보기 = 4장 모음 */
+.one img, .quad img { width: 100%; height: 100%; object-fit: cover; display: block; filter: sepia(.14) saturate(.9) brightness(.96) contrast(.97); }
+/* 분류 이름: 판 아래 벽에, 절제된 느낌 = 고딕 · 넓은 자간 (2026-11-29 사장님 "절제된 느낌" → "LP 위로" → 다시 "LP 밑으로") */
+.tag {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: max(10px, 2.1cqw); font-weight: 700; letter-spacing: .2em; color: #000; /* 검정 · 굵게. 가장 긴 JAZZ · CLASSICAL 도 판 폭 안에 (2026-11-29, 그 전 2.7cqw · .24em) */
+}
+@media (max-width: 699px) { .tag { font-size: 9px; letter-spacing: .06em; } } /* 폰: 영어 이름이 옆 칸과 안 겹치게 (2026-11-29) */
+
+/* 분류 화면: 위 벽에 분류 이름 + 장수 */
+.catTitle {
+  position: absolute; transform: translate(0, -50%); display: flex; align-items: center; /* 왼쪽 정렬 (자리 = 맨 왼쪽 LP 판 왼쪽 끝) */
+  white-space: nowrap; pointer-events: none; color: #000;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 바깥 분류 이름과 같은 글씨체 (2026-11-29) */
+}
+.catTitle b { font-size: max(20px, 5.4cqw); font-weight: 700; letter-spacing: .24em; } /* 조금 더 크게 (2026-11-29, 그 전 4.2cqw) */
+.catTitle small { font-size: max(10px, 2.2cqw); letter-spacing: .1em; color: #5c4c40; }
+/* 작은 검색 칸 (분류 이름과 같은 높이, 오른쪽 끝 = 맨 오른쪽 LP 판) */
+.find { position: absolute; transform: translate(-100%, -50%); z-index: 2; display: flex; align-items: center; gap: 1cqw; pointer-events: auto; cursor: text;
+  width: max(128px, 25cqw); height: max(26px, 5cqw); padding: 0 1.4cqw; border: 1.5px solid rgba(20, 16, 12, .7); border-radius: 2px; background: rgba(255, 252, 246, .6); } /* 직사각형, 오른쪽 끝을 맨 오른쪽 LP 판에 맞춤, 조금 길고 테두리 살짝 진하게 (2026-11-29) */
+.find svg { flex: none; width: max(13px, 2.6cqw); height: max(13px, 2.6cqw); fill: none; stroke: #2a211b; stroke-width: 2.2; stroke-linecap: round; }
+.find input { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 반듯한 고딕 (2026-11-29, 그 전 사이트 기본 명조가 섞여 보임) */ font-size: max(12px, 2.2cqw); color: #2a211b; }
+.find input::placeholder { color: rgba(42, 33, 27, .45); }
+@media (pointer: coarse) { .find input { font-size: 16px; } } /* 폰: 16px 보다 작으면 아이폰이 화면을 확대해서 */
+@media (max-width: 699px) { .find { width: 120px; height: 24px; padding: 0 6px; gap: 4px; } .find svg { width: 12px; height: 12px; } .find input { font-size: 16px; transform: scale(.8); transform-origin: left center; width: 125%; flex: none; } } /* 폰: 칸을 작게 (글자는 16px 를 0.8배로 줄여 보여 줌 → 아이폰 확대 안 됨, 2026-11-29 "휴대폰에서 검색창 너무 커") */
+.noFind { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: max(12px, 2.4cqw); color: #5c4c40; pointer-events: none; }
+/* 판 벽 = 두 줄 높이 창 안에서 위아래 스크롤 (한 줄 4장, 판 + 받침). 내리는 만큼 부드럽게 (중간에 걸쳐도 됨 — 2026-11-29 "딱딱 말고 부드럽게", 그 전 = 줄 단위로 착 멈춤), 위아래 끝은 스르르 흐려짐, 기본 스크롤 막대는 숨김(오른쪽 막대로) */
+.shelfScroll {
+  position: absolute; display: grid; align-content: start; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  scroll-behavior: smooth; scrollbar-width: none; touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(transparent, #000 3%, #000 95%, transparent); mask-image: linear-gradient(transparent, #000 3%, #000 95%, transparent);
+}
+.shelfScroll::-webkit-scrollbar { display: none; }
+.slot { display: flex; flex-direction: column; align-items: center; }
+.slot .cover { position: relative; width: 100%; aspect-ratio: 1; }
+.rise { animation: rise .35s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(3cqw); } }
+/* 판마다 붙는 나무 받침 (사진 속 긴 레일 대신, 2026-11-29): 윗면은 밝게 · 앞면은 어둡게 + 벽에 그림자 */
+.ledge {
+  display: block; width: calc(100% + var(--ov, 3.2cqw)); flex: none; border-radius: .25cqw; pointer-events: none;
+  background: linear-gradient(#7a573e 0 28%, #4b3223 28% 100%);
+  box-shadow: 0 .9cqw 1.4cqw rgba(30, 20, 10, .3), inset 0 -.2cqw 0 rgba(0, 0, 0, .25);
+}
+span.ledge[style*="left"] { position: absolute; width: auto; } /* 분류 6칸 받침 = 자리 지정 */
+/* 오른쪽 세로 막대 = 판 벽 스크롤 자리 (끌기 · 누르기 · ↑↓) */
+.track { position: absolute; min-width: 6px; border-radius: 999px; background: rgba(42, 33, 27, .22); cursor: pointer; touch-action: none; }
+.track:focus-visible { outline: 2px solid rgba(42, 33, 27, .6); outline-offset: 2px; }
+.thumb { position: absolute; left: 0; right: 0; min-height: 14px; border-radius: 999px; background: rgba(42, 33, 27, .78); }
+.track:hover .thumb { background: #2a211b; }
+
+/* 턴테이블 판: 정사각형 원판을 세로로 눌러(scaleY) 비스듬히 본 모양 → 그 안에서 돌리면 진짜 판처럼 돎 */
+.discWrap { position: absolute; pointer-events: none; transform-origin: 50% 50%; }
+.flipper { position: absolute; inset: 0; }
+/* 판 뒤집기 (A면 ⇄ B면): 판이 위로 들리고 → 옆으로 서며(납작) 뒤집혀 → 다시 내려앉음. 반쯤에서 라벨(면)이 바뀜 (LpWall.tsx FLIP_MS) */
+.flipping { animation: flip .9s cubic-bezier(.45, .05, .35, 1) both; }
+@keyframes flip {
+  0% { transform: translateY(0) scaleY(1); }
+  30% { transform: translateY(-55%) scaleY(1); }
+  50% { transform: translateY(-62%) scaleY(.04); }
+  70% { transform: translateY(-55%) scaleY(1); }
+  100% { transform: translateY(0) scaleY(1); }
+}
+.disc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 17%, rgba(255, 255, 255, .06) 17.5%, transparent 18.5%),
+    repeating-radial-gradient(circle, #141210 0 1.1%, #1d1a17 1.3%, #141210 1.6%),
+    #141210;
+  box-shadow: inset 0 0 0 1.5cqw #0d0c0b;
+}
+.disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 200deg, transparent 0 20%, rgba(255, 255, 255, .1) 28%, transparent 36% 70%, rgba(255, 255, 255, .07) 78%, transparent 86%); }
+.label { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 .3cqw #0d0c0b; }
+.spin { animation: spin 1.8s linear infinite; } /* 33⅓ 회전 = 1.8초에 한 바퀴 */
+@keyframes spin { to { transform: rotate(360deg); } }
+/* 턴테이블 바로 위 "루멕의 12월 플레이리스트" (분류 이름과 같은 고딕, 더 작게) */
+.deckTag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: max(10px, 1.8cqw); font-weight: 700; letter-spacing: .12em; color: #2a211b; }
+@media (max-width: 699px) { .deckTag { font-size: 9px; letter-spacing: .1em; } } /* 폰: 턴테이블 폭 안에 */
+.lidEdge { position: absolute; pointer-events: none; background: rgba(255, 255, 255, .45); } /* 덮개 앞 모서리 */
+/* 턴테이블 누르는 자리 = 안 보이는 칸. 마우스 올리면 네모 테두리 대신 판이 살짝 떠오르며 천천히 돌고 은은히 빛남 (2026-11-29 사장님 "상자 말고 커서 대면 호버") */
+.deck { position: absolute; padding: 0; border: none; background: none; cursor: pointer; }
+.deck:focus-visible { outline: 2px solid rgba(255, 236, 200, .8); outline-offset: 2px; border-radius: 2cqw; }
+.flipper { transition: transform .25s ease, filter .25s ease; }
+.photo:has(.deck:hover) .flipper, .photo:has(.deck:focus-visible) .flipper { transform: translateY(-4%); filter: drop-shadow(0 0 3cqw rgba(255, 226, 170, .55)) brightness(1.12); }
+.photo:has(.deck:hover) .disc:not(.spin) { animation: spin 6s linear infinite; } /* 멈춰 있을 때 = 천천히 돌아 보임 ("누르면 돌아요") */
+
+/* ── 오른쪽 위 = 지금 곡 + 그 곡이 실린 LP + 재생기 + 이달의 추천 곡 목록 (분류 화면에서도 떠 있음) ── */
+.now {
+  position: fixed; top: 12px; right: 12px; z-index: 130; width: min(300px, calc(100vw - 24px));
+  max-height: calc(100svh - 24px); display: flex; flex-direction: column;
+  padding: 10px; border-radius: 12px; background: rgba(22, 18, 15, .94); color: #f3ede2;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: nowIn .35s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@keyframes nowIn { from { opacity: 0; transform: translateY(-10px); } }
+@media (max-width: 699px) { .now { top: 56px; max-height: calc(100svh - 68px); } } /* 폰: 홈·← 줄 아래 */
+.nowTop { display: flex; align-items: flex-start; gap: 4px; flex: none; }
+.nowLp { flex: 1; display: flex; gap: 10px; min-width: 0; padding: 0; border: none; background: none; color: inherit; text-align: left; }
+.nowLp img { width: 56px; height: 56px; flex: none; border-radius: 3px; object-fit: cover; }
+.nowLp span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nowLp small { font-size: 11px; color: #b9ad9c; letter-spacing: .04em; }
+.nowLp b { font-size: 15px; line-height: 1.25; }
+.nowLp em { font-style: normal; font-size: 12px; color: #d8ccbb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowIcon { flex: none; width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: #d8ccbb; font-size: 15px; cursor: pointer; }
+.nowIcon:hover { background: rgba(255, 255, 255, .1); }
+.player { flex: none; margin-top: 10px; height: 200px; border-radius: 6px; overflow: hidden; background: #000; } /* 유튜브 재생기 (약관상 200px 이상) */
+.player iframe { display: block; width: 100%; height: 200px; }
+/* 추천 곡 목록 (A면·B면). 길면 이 칸만 스크롤 */
+.playlist { list-style: none; margin-top: 10px; overflow-y: auto; min-height: 0; }
+.playlist ol { list-style: none; }
+.plTitle { flex: none; margin-top: 12px; padding: 12px 4px 0; border-top: 1px solid rgba(243, 237, 226, .22); font-size: 16px; font-weight: 800; letter-spacing: .02em; color: #f6d9a8; margin-bottom: 4px; } /* 목록 제목 (2026-11-29 조금 크게, A면·B면 제목 대신 이것만) + 위에 유튜브 재생기와 나누는 선 (2026-11-29) */
+.playlist button {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 6px; border: none; border-radius: 6px;
+  background: none; color: inherit; text-align: left; cursor: pointer; font: inherit;
+}
+.playlist button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+.playlist .plOn { background: rgba(240, 201, 138, .14); }
+.plNo { width: 18px; flex: none; text-align: center; font-size: 12px; color: #b9ad9c; }
+.plText { min-width: 0; display: flex; flex-direction: column; }
+.plText b { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plText em { font-style: normal; font-size: 11px; color: #a89c8b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plOn .plText b { font-weight: 800; color: #f6d9a8; }
+/* 지금 나오는 곡 = 막대 3개가 오르내림 */
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.eq i { width: 3px; background: #f0c98a; animation: eq .9s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -.3s; }
+.eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+/* 접은 창: 곡 줄만 (재생기·목록은 접어 둠, 노래는 계속) */
+.small .player { height: 0; margin: 0; }
+.small .playlist, .small .plTitle { display: none; }
+.small .nowLp img { width: 40px; height: 40px; }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 6s; } .rise, .flipping { animation-duration: .01s; } }
+
+/* ── LP 안내 창 (LP장에 들어오면 작게 — 2026-11-30) ── 왼쪽 위(홈·← 아래, 가로는 홈 버튼과 같은 줄)에 떠 있고 뒤 화면은 그대로 눌림
+   톤 = 방 벽 색에 맞춘 따뜻한 종이색 반투명 + 위에 LP 받침과 같은 나무색 줄. 세로로 긴 카드 = 머리(도는 LP 판 + RUMEG LP) → 그림 붙은 세 줄 → 체크칸·✕
+   (2026-11-30 사장님 "톤이 안 맞아" → "세로로 긴 창, 머리에 아이콘으로 가독성", 그 전 = 흰 바탕 · 검은 테두리 · 검은 띠 → 가로로 긴 종이 창) */
+.guide {
+  --pw: min(100vw, calc(100svh * 736 / 1317)); position: fixed; z-index: 125; width: min(232px, calc(100vw - 24px));
+  /* 가로 = 화면 가운데, 세로 = 창 위 끝을 벽 LP 첫 줄 위 끝(사진 156px, 폰 200px)에 맞춤 (2026-11-30 사장님 "다시 가운데, LP 선반이랑 맞춰서 올려줘")
+     사진 위 끝 = (화면 높이 - 사진 높이) / 2. (그 전 = 장식장 왼쪽 끝 → LP 왼쪽 빈 벽 → 화면 한가운데 → 오른쪽 빈 벽) */
+  --lpTop: 122; left: 0; right: 0; margin: 0 auto; /* 122 = 벽 LP 첫 줄 분류 이름(K-CLASSICS 등) 위 끝 쯤 (2026-11-30 "좀만 더 올려줘", 그 전 156 = LP 표지 위 끝) */
+  top: max(12px, calc((100svh - var(--pw) * 1317 / 736) / 2 + var(--pw) * var(--lpTop) / 736));
+  background: rgba(247, 241, 232, .92); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border: 1px solid rgba(75, 50, 35, .16); border-top: 3px solid #6a4a34; border-radius: 4px;
+  box-shadow: 0 14px 34px rgba(40, 25, 12, .18), 0 2px 6px rgba(40, 25, 12, .08);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #3b2c20;
+  animation: guideIn .35s ease;
+}
+@keyframes guideIn { from { opacity: 0; transform: translateY(-8px); } }
+/* 머리: 가운데 LP 판(천천히 돎) + 분류 이름과 같은 넓은 자간 글씨, 아래 짧은 선 */
+.guideHead { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 20px 16px 0; }
+.guideHead::after { content: ""; width: 22px; height: 1px; margin-top: 3px; background: rgba(75, 50, 35, .35); }
+.guideDisc { width: 36px; height: 36px; filter: drop-shadow(0 2px 3px rgba(40, 25, 12, .25)); animation: spin 9s linear infinite; }
+.guideHead b { font-size: 11px; font-weight: 700; letter-spacing: .3em; padding-left: .3em; color: #3b2c20; }
+/* 세 줄: 왼쪽 작은 그림 + 글, 중요한 말은 굵은 갈색 */
+.guideList { list-style: none; margin: 0; padding: 16px 18px 16px; display: flex; flex-direction: column; gap: 13px; }
+.guideList li { display: grid; grid-template-columns: 16px 1fr; gap: 10px; align-items: start; font-size: 12.5px; line-height: 1.6; letter-spacing: -.01em; word-break: keep-all; }
+.guideList svg { width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: #8a6347; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: #8a6347; }
+.guideList b { font-weight: 700; color: #5a3722; white-space: nowrap; } /* 굵은 말은 줄 중간에 안 끊기게 */
+.guideOne { white-space: nowrap; } /* "Rumeg에 있는 LP 목록입니다." 는 한 줄로 (2026-11-30) */
+/* 아래 줄 = 체크칸(오늘 하루 그만 보기) + ✕ — 가는 선으로 나눔 */
+.guideBar { display: flex; align-items: center; gap: 8px; margin: 0 8px 0 18px; padding: 6px 0 7px; border-top: 1px solid rgba(75, 50, 35, .14); color: #7a6553; font-size: 11.5px; }
+.guideBar label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.guideBar input { appearance: none; -webkit-appearance: none; width: 13px; height: 13px; margin: 0; border: 1.2px solid #9a8572; border-radius: 2px; background: transparent; cursor: pointer; flex: none; transition: background .15s, border-color .15s; }
+.guideBar input:checked { background: #6a4a34; border-color: #6a4a34; }
+.guideBar label:hover { color: #3b2c20; }
+.guideBar label:hover input { border-color: #6a4a34; }
+.guideBar button { flex: none; margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: none; border-radius: 50%; background: none; color: #7a6553; font-size: 13px; line-height: 1; cursor: pointer; transition: background .15s, color .15s; }
+.guideBar button:hover { background: rgba(75, 50, 35, .08); color: #3b2c20; }
+@media (max-width: 699px) { .guide { --lpTop: 164; width: min(224px, calc(100vw - 24px)); } /* 폰 = 벽 LP 가 더 아래(MAIN_NARROW) */ .guideHead { padding-top: 16px; gap: 8px; } .guideDisc { width: 30px; height: 30px; } .guideList { padding: 13px 14px 13px; gap: 11px; } .guideList li { font-size: 12px; gap: 8px; } .guideBar { margin: 0 6px 0 14px; padding: 5px 0 6px; font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .guideDisc { animation: none; } }

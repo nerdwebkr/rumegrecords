@@ -1,0 +1,111 @@
+/* ── LP장 첫 화면 = 선반·턴테이블 사진 (LpWall.tsx, 2026-11-29) ──
+   사진(736×1308, 세로로 김)을 화면 높이에 맞춰 가운데, 양옆 = 같은 사진을 크게 흐리고 어둡게 깔아 이어지게 (컴퓨터) */
+.wall {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: #2b231d;
+}
+.wall::before {
+  content: ""; position: absolute; inset: -40px;
+  background: url("/images/lp/shelf.webp") center / cover no-repeat;
+  filter: blur(26px) brightness(.42); /* 양옆 = 흐리고 어둡게 */
+}
+.off { visibility: hidden; } /* 목록 화면을 보는 중 (노래·오른쪽 위 창은 계속) */
+.back { position: absolute; top: 6px; left: 4px; z-index: 3; color: #2a211b; } /* ← · 홈 = 사진 왼쪽 위 밝은 벽 위라 어둡게 */
+
+/* 사진 + 그 위에 덮는 것들 (자리는 % → 사진 크기 따라감). cqw = 사진 폭의 1% (글씨 크기에 씀) */
+.photo {
+  position: relative; container-type: inline-size;
+  width: min(100vw, calc(100svh * 736 / 1308)); aspect-ratio: 736 / 1308;
+  box-shadow: 0 0 60px rgba(0, 0, 0, .5);
+}
+.bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
+
+/* 선반 LP = 사진 속 표지 자리에 루멕 LP 표지. 사진의 따뜻한 빛에 맞춰 살짝 바랜 색 + 벽에 기댄 그림자 */
+.cover {
+  position: absolute; padding: 0; border: none; background: #1d1915; cursor: pointer;
+  box-shadow: 0 .6cqw 1.2cqw rgba(30, 20, 10, .35);
+  transform-origin: 50% 100%; transition: transform .2s ease, box-shadow .2s ease;
+}
+.cover:hover, .cover:focus-visible { transform: translateY(-1.2cqw) rotate(-1deg); box-shadow: 0 1.6cqw 2.4cqw rgba(30, 20, 10, .4); } /* 선반에서 살짝 들어 올림 */
+.one, .quad { position: absolute; inset: 0; display: grid; overflow: hidden; }
+.quad { grid-template-columns: 1fr 1fr; gap: .4cqw; background: #1d1915; } /* 전체 보기 = 4장 모음 */
+.one img, .quad img { width: 100%; height: 100%; object-fit: cover; display: block; filter: sepia(.14) saturate(.9) brightness(.96) contrast(.97); }
+/* 분류 이름: 선반 아래 벽에 작게 */
+.tag {
+  position: absolute; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font-size: max(10px, 2.5cqw); font-weight: 700; letter-spacing: .08em; color: #3b2f26;
+}
+
+/* 턴테이블 판: 정사각형 원판을 세로로 눌러(scaleY) 비스듬히 본 모양 → 그 안에서 돌리면 진짜 판처럼 돎 */
+.discWrap { position: absolute; pointer-events: none; transform-origin: 50% 50%; }
+.disc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 17%, rgba(255, 255, 255, .06) 17.5%, transparent 18.5%),
+    repeating-radial-gradient(circle, #141210 0 1.1%, #1d1a17 1.3%, #141210 1.6%),
+    #141210;
+  box-shadow: inset 0 0 0 1.5cqw #0d0c0b;
+}
+/* 빛 반사 (돌아도 빛은 제자리 → 돌 때 홈이 반짝이는 느낌은 라벨로만) */
+.disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 200deg, transparent 0 20%, rgba(255, 255, 255, .1) 28%, transparent 36% 70%, rgba(255, 255, 255, .07) 78%, transparent 86%); }
+.label { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 .3cqw #0d0c0b; }
+.spin { animation: spin 1.8s linear infinite; } /* 33⅓ 회전 = 1.8초에 한 바퀴 */
+@keyframes spin { to { transform: rotate(360deg); } }
+.lidEdge { position: absolute; pointer-events: none; background: rgba(255, 255, 255, .45); } /* 덮개 앞 모서리 */
+.deck { position: absolute; padding: 0; border: none; border-radius: 2cqw; background: none; cursor: pointer; transition: box-shadow .2s ease; }
+.deck:hover, .deck:focus-visible { box-shadow: 0 0 0 .3cqw rgba(255, 236, 200, .7), 0 0 4cqw rgba(255, 220, 160, .45); } /* 마우스 올리면 턴테이블 둘레가 은은히 빛남 */
+.deckOn { box-shadow: 0 0 4cqw rgba(255, 220, 160, .35); }
+.flip {
+  position: absolute; transform: translate(-50%, -50%); padding: .6cqw 2cqw; border: none; border-radius: 999px; cursor: pointer;
+  background: rgba(32, 24, 18, .72); color: #e9dccb; font-size: max(10px, 2.3cqw); letter-spacing: .06em; white-space: nowrap;
+}
+.flip b { font-weight: 400; opacity: .55; }
+.flip .sideOn { font-weight: 800; opacity: 1; color: #fff4e2; }
+.flip:hover { background: rgba(32, 24, 18, .88); }
+
+/* ── 오른쪽 위 = 지금 나오는 곡 + 그 곡이 실린 LP (비동기 창, 목록 화면에서도 떠 있음) ── */
+.now {
+  position: fixed; top: 12px; right: 12px; z-index: 130; width: min(320px, calc(100vw - 24px));
+  padding: 10px; border-radius: 12px; background: rgba(22, 18, 15, .94); color: #f3ede2;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: nowIn .35s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@keyframes nowIn { from { opacity: 0; transform: translateY(-10px); } }
+@media (max-width: 699px) { .now { top: 84px; } } /* 폰: 사진 위 홈·← 줄 아래 */
+.nowTop { display: flex; align-items: flex-start; gap: 6px; }
+.nowLp { flex: 1; display: flex; gap: 10px; min-width: 0; padding: 0; border: none; background: none; color: inherit; text-align: left; cursor: pointer; }
+.nowLp img { width: 56px; height: 56px; flex: none; border-radius: 3px; object-fit: cover; }
+.nowLp span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nowLp small { font-size: 11px; color: #b9ad9c; letter-spacing: .04em; }
+.nowLp b { font-size: 15px; line-height: 1.25; }
+.nowLp em { font-style: normal; font-size: 12px; color: #d8ccbb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowClose { flex: none; width: 28px; height: 28px; border: none; border-radius: 50%; background: none; color: #d8ccbb; font-size: 15px; cursor: pointer; }
+.nowClose:hover { background: rgba(255, 255, 255, .1); }
+/* 접은 창: 곡 줄만 (재생기·버튼은 접어 둠, 노래는 계속) */
+.small .player { height: 0; margin: 0; }
+.small .nowBtns { display: none; }
+.small .nowLp img { width: 40px; height: 40px; }
+.player { margin-top: 10px; height: 200px; border-radius: 6px; overflow: hidden; background: #000; } /* 유튜브 재생기 (약관상 200px 이상) */
+.player iframe { display: block; width: 100%; height: 200px; }
+.nowBtns { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.nowBtns button { min-width: 36px; height: 30px; padding: 0 10px; border: 1px solid rgba(243, 237, 226, .3); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.nowBtns button:hover:not(:disabled) { background: rgba(255, 255, 255, .1); }
+.nowBtns button:disabled { opacity: .3; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 6s; } }
+
+/* (아래 두 묶음은 파일 맨 끝에 둬야 위의 .photo 그림자 등을 덮어씀) */
+/* 화면이 사진보다 가로로 넓으면 (컴퓨터·태블릿) = 사진 양옆을 이어 넓힌 그림을 꽉 차게 (art/lp/shelf/wide.js, 2026-11-29 사장님 "화면이 잘린 기분, 전체화면으로 자연스럽게")
+   넓힌 그림의 가운데 = 원래 사진 그대로라, 가운데 사진(.bg)은 숨기고 넓힌 그림만 보임 (자리는 똑같이 맞음 → 위에 덮는 LP·턴테이블 자리 그대로) */
+@media (min-aspect-ratio: 736/1308) {
+  .wall { background: #1f1813 url("/images/lp/shelf_wide.webp?v=2") center / auto 100svh no-repeat; }
+  .wall::before { display: none; }
+  .photo { box-shadow: none; }
+  .bg { visibility: hidden; }
+}
+/* 폰(사진보다 세로로 김) = 사진 위아래 남는 띠를 벽 색 · 장식장 색으로 (흐린 배경 대신) */
+@media (max-aspect-ratio: 736/1308) {
+  .wall { background: linear-gradient(#d4c3b6 0 50%, #4c321d 50% 100%); } /* 사진 맨 위·맨 아래 줄 평균 색 */
+  .wall::before { display: none; }
+  .photo { box-shadow: none; }
+}

@@ -1,0 +1,100 @@
+// ── 산타 게임: 우주 구조 (닷지) 규칙 (그림은 santaDraw.ts drawDodge, 화면은 SantaGame.tsx Dodge) ── 2026-11-27 사장님
+// 오른쪽 위 = 우주선. 손님 졸라맨(얼굴 사진)을 움직여 사방에서 날아오는 별을 피하면서, 하나둘 우주를 떠다니며 나오는 1~4호기에게 닿으면 뒤를 졸졸 따라옴
+// → 데리고 우주선에 들어가면 태움 (한 명씩이든 여럿이든). 네 명 다 태운 뒤 손님도 우주선에 들어가면 성공 → 직원의 특별 랜덤 바이츠. 별에 맞으면 실패(다시)
+// (그 전 = 오래 버티기 10초·20초 + 직원은 피하는 장애물, art/santa/*.withmaze.* · 코인 미로는 2026-11-27 뺌)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const AW = 360, AH = 480;          // 판 크기 (화면에 맞춰 늘리고 줄임)
+export const U = 56;                      // 졸라맨 키 (판 단위)
+export const STAFF = 4;                   // 구할 직원 수 (1~4호기)
+export const SHIP = { x: AW - 58, y: 62, r: 44 }; // 우주선 자리 (오른쪽 위) · 들어가는 범위
+const SPEED = 175;                        // 손님 빠르기 (방향키, 1초에 판 단위)
+const DOT_GAP = [0.6, 0.2];               // 별이 나오는 간격 (처음 · 가장 빠를 때, 초)
+const DOT_SPEED = [100, 200];             // 별 빠르기 (처음 · 가장 빠를 때)
+const RAMP = 45;                          // 이 시간(초)에 가장 어려워짐
+const STAFF_AT = [2.5, 7, 12, 17];        // 1~4호기가 나오는 때 (초)
+const R_HEAD = 9, R_BODY = 6, R_DOT = 4, R_GRAB = 30; // 맞는 범위 (머리 · 몸 · 별) · 직원에게 닿는 거리
+
+export type Dot = { x: number; y: number; vx: number; vy: number };
+// float = 떠다님 · follow = 손님을 따라옴 · ride = 우주선으로 빨려 들어가는 중 → 다 들어가면 saved 에 더함
+export type Floater = { i: number; x: number; y: number; vx: number; vy: number; a: number; va: number; mode: "float" | "follow" | "ride"; t: number };
+// ready 움직이기 전 · play 하는 중 · hit 별에 맞음(실패) · win 다 태우고 손님도 탐(성공). (x, y) = 손님 머리 가운데
+export type Dodge = {
+  mode: "ready" | "play" | "hit" | "win"; t: number; modeT: number;
+  x: number; y: number; dir: number; walk: number; moving: number; // moving = 최근에 움직였는지 (다리 박자용, 초)
+  dots: Dot[]; floaters: Floater[]; nextDot: number; spawned: number; saved: number[]; // saved = 우주선에 탄 직원 (몇 번째)
+  key: { dx: number; dy: number };      // 누르고 있는 방향키
+};
+
+export const newDodge = (): Dodge => ({ mode: "ready", t: 0, modeT: 0, x: 80, y: AH - 110, dir: 1, walk: 0, moving: 0, dots: [], floaters: [], nextDot: 0.8, spawned: 0, saved: [], key: { dx: 0, dy: 0 } });
+const lerp = (a: number, b: number, u: number) => a + (b - a) * Math.min(1, Math.max(0, u));
+export const inShip = (x: number, y: number) => Math.hypot(x - SHIP.x, y - SHIP.y) < SHIP.r;
+
+// 손님 움직이기 (손가락으로 끈 만큼 · 방향키). 판 밖으로는 못 나감
+export function moveBy(g: Dodge, dx: number, dy: number) {
+  if (g.mode === "hit" || g.mode === "win") return;
+  if (g.mode === "ready" && (dx || dy)) { g.mode = "play"; g.modeT = 0; }
+  g.x = Math.min(AW - 16, Math.max(16, g.x + dx));
+  g.y = Math.min(AH - U * 0.82, Math.max(18, g.y + dy));
+  if (Math.abs(dx) > 0.3) g.dir = Math.sign(dx);
+  g.walk += Math.hypot(dx, dy) / 28; if (dx || dy) g.moving = 0.12;
+}
+
+// 판 가장자리 아무 데서 (우주선 쪽 모서리는 빼고)
+function edge(rnd: () => number) {
+  for (;;) {
+    const s = Math.floor(rnd() * 4), u = rnd();
+    const p = s === 0 ? { x: u * AW, y: -10 } : s === 1 ? { x: AW + 10, y: u * AH } : s === 2 ? { x: u * AW, y: AH + 10 } : { x: -10, y: u * AH };
+    if (Math.hypot(p.x - SHIP.x, p.y - SHIP.y) > SHIP.r * 2.2) return p;
+  }
+}
+
+export function step(g: Dodge, dt: number, rnd: () => number = Math.random) {
+  g.modeT += dt; g.moving = Math.max(0, g.moving - dt);
+  if (g.mode !== "play") return;
+  g.t += dt;
+  if (g.key.dx || g.key.dy) { const n = Math.hypot(g.key.dx, g.key.dy); moveBy(g, (g.key.dx / n) * SPEED * dt, (g.key.dy / n) * SPEED * dt); }
+  const hard = g.t / RAMP;
+  // 별 만들기: 손님 쪽으로 (조금 빗나가게)
+  g.nextDot -= dt;
+  while (g.nextDot <= 0) {
+    g.nextDot += lerp(DOT_GAP[0], DOT_GAP[1], hard) * (0.7 + rnd() * 0.6);
+    const p = edge(rnd), a = Math.atan2(g.y + 10 - p.y, g.x - p.x) + (rnd() - 0.5) * 0.7, v = lerp(DOT_SPEED[0], DOT_SPEED[1], hard) * (0.8 + rnd() * 0.4);
+    g.dots.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v });
+  }
+  for (const d of g.dots) { d.x += d.vx * dt; d.y += d.vy * dt; }
+  g.dots = g.dots.filter((d) => d.x > -20 && d.x < AW + 20 && d.y > -20 && d.y < AH + 20);
+  // 1~4호기: 정해진 때 하나씩 가장자리에서 들어와 판 안을 천천히 떠다님(벽에서 튕김), 빙글빙글
+  while (g.spawned < STAFF && g.t >= STAFF_AT[g.spawned]) {
+    const p = edge(rnd), q = { x: AW * (0.25 + rnd() * 0.5), y: AH * (0.3 + rnd() * 0.5) }, a = Math.atan2(q.y - p.y, q.x - p.x), v = 28 + rnd() * 14;
+    g.floaters.push({ i: g.spawned, x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a: rnd() * 6.28, va: (rnd() < 0.5 ? -1 : 1) * (0.7 + rnd() * 0.6), mode: "float", t: 0 });
+    g.spawned++;
+  }
+  let lead = { x: g.x, y: g.y + U * 0.3 };                                        // 따라오는 줄의 앞사람 (처음 = 손님)
+  for (const f of g.floaters) {
+    f.t += dt;
+    if (f.mode === "float") {
+      f.x += f.vx * dt; f.y += f.vy * dt; f.a += f.va * dt;
+      if (f.t > 3) { // 다 들어온 뒤엔 판 안에서 튕김
+        if (f.x < 30 || f.x > AW - 30) { f.vx = -f.vx; f.x = Math.min(AW - 30, Math.max(30, f.x)); }
+        if (f.y < 40 || f.y > AH - 40) { f.vy = -f.vy; f.y = Math.min(AH - 40, Math.max(40, f.y)); }
+      }
+      if (Math.hypot(f.x - g.x, f.y - (g.y + U * 0.3)) < R_GRAB) { f.mode = "follow"; f.t = 0; } // 손님이 닿으면 따라옴
+    } else if (f.mode === "follow") {
+      const tx = lead.x - g.dir * 26, ty = lead.y + 6, k = Math.min(1, dt * 7);   // 앞사람 조금 뒤로
+      f.x += (tx - f.x) * k; f.y += (ty - f.y) * k; f.a += (Math.sin(g.t * 3 + f.i) * 0.3 - f.a) * k;
+      lead = { x: f.x, y: f.y };
+    } else { // ride: 우주선 가운데로 빨려 들어감 → 0.7초 뒤 탐
+      const k = Math.min(1, dt * 5); f.x += (SHIP.x - f.x) * k; f.y += (SHIP.y - f.y) * k; f.a += dt * 6;
+      if (f.t > 0.7) { g.saved.push(f.i); f.t = -99; }
+    }
+  }
+  g.floaters = g.floaters.filter((f) => f.t > -50);
+  // 우주선에 들어가면: 따라오던 직원들을 태움. 다 태웠으면 손님도 타고 성공
+  if (inShip(g.x, g.y + U * 0.3)) {
+    for (const f of g.floaters) if (f.mode === "follow") { f.mode = "ride"; f.t = 0; }
+    if (g.saved.length >= STAFF) { g.mode = "win"; g.modeT = 0; return; }
+  }
+  // 별에 맞았는지: 머리 동그라미 + 몸 가운데
+  const hit = (x: number, y: number, r: number) => Math.hypot(x - g.x, y - g.y) < R_HEAD + r || Math.hypot(x - g.x, y - (g.y + U * 0.38)) < R_BODY + r;
+  if (g.dots.some((d) => hit(d.x, d.y, R_DOT))) { g.mode = "hit"; g.modeT = 0; }
+}

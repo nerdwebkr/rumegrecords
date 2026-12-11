@@ -1,0 +1,2 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 200 200"><line x1="15" y1="40" x2="185" y2="40"/><line x1="25" y1="40" x2="25" y2="185"/><line x1="175" y1="40" x2="175" y2="185"/>
+<g stroke-width="2.5"><path d="M55 40 v10 M45 55 l10-5 10 5 v55 h-20 Z"/><path d="M100 40 v10 M85 55 l15-6 15 6 l6 20 -8 3 v50 h-26 v-50 l-8-3 Z"/><path d="M145 40 v10 M135 55 l10-5 10 5 v60 h-20 Z"/></g></svg>

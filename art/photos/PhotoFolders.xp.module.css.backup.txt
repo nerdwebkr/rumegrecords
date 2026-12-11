@@ -1,0 +1,317 @@
+/* ── 루멕 사진첩 = 컴퓨터 바탕화면 (2026-11-10) ── */
+
+/* 2026-12-04 사장님 "사진 액자 누르면 비동기 창으로, 이 사진 위에 폴더": .room = 뒤 라운지를 살짝 어둡게(바깥 누르면 닫힘), .screen = 바탕화면 사진 창
+   (그 전 2026-11-10 ~ 12-04 = 라운지 베이지 전체 화면, CSS = art/photos/PhotoFolders.fullscreen.module.css.backup.txt) */
+.room {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(30, 25, 20, .32); animation: fade .22s ease both;
+  font-family: "Segoe UI", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+/* 사진첩 창: 바탕화면 사진(1200×750 = 16:10)이 창을 꽉 채움, 모서리 6px (직원·편지 창과 같게) */
+.screen {
+  position: relative; width: min(900px, 100%); aspect-ratio: 16 / 10; max-height: 100%;
+  background: #3a78d4 center / cover no-repeat; border-radius: 6px; /* overflow 는 안 숨김: ✕ 가 창 바깥 위에 나와야 해서 (모서리는 로그인 화면·작업표시줄이 각자 둥글게) */
+  container-type: inline-size; /* 부팅 화면 글자 크기를 창 너비(cqw)에 맞추려고 */
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .4); animation: winUp .28s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+@keyframes winUp { from { transform: translateY(14px) scale(.96); opacity: 0; } }
+/* ✕ = 배경 없이 흰 글자만, 창 바깥 오른쪽 위 (2026-12-04 사장님 "X 뒤 배경 빼고 흰색, 창 안 말고 위에", 그 전 = 창 안 어두운 동그라미) */
+.screenClose {
+  position: absolute; bottom: 100%; right: -4px; margin-bottom: 4px; padding: 2px 6px; border: none; background: none;
+  cursor: pointer; color: #fff; font-size: 24px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); opacity: .9;
+}
+.screenClose:hover { opacity: 1; transform: scale(1.12); }
+
+/* ── 부팅 화면 (열 때 2.5초, PhotoFolders.tsx BOOT_MS) ── 까만 화면 + 가운데 깃발·records·Rumeg xp + 아래 막대에 파란 칸 셋이 왼쪽 → 오른쪽으로 계속 흐름
+   2026-12-04 사장님 "옛 윈도우 XP 부팅 화면이랑 배치·크기 똑같게": 모든 크기 = em (글자 크기 기준) → 창 너비에 맞춰 통째로 커지고 작아짐 */
+.booting { background: #000; }
+.boot {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 9.5cqw; /* 9.5cqw = 창 너비의 9.5% (2026-12-04 사장님 "좀 크고 가운데가 아님" → 13cqw 에서 줄이고 위아래 가운데로) */
+}
+/* 로고 = 깃발(글자 위 오른쪽, 크게) — 깃발이 글자보다 오른쪽으로 덜 나가게 둬서 로고 덩어리가 막대와 같은 세로 가운데에 옴. + 작은 records + 큰 Rumeg + 주황 xp */
+.bootMark { position: relative; padding-top: 1.2em; color: #fff; font-weight: 400; line-height: 1; font-family: "Franklin Gothic Medium", "Franklin Gothic", Arial, sans-serif; }
+.bootFlag { position: absolute; top: 0; left: 1.3em; width: 1.8em; height: auto; }
+/* records = 옛 XP 의 Microsoft 글자처럼 가늘게(Franklin Gothic Book), Rumeg 바로 위에 붙게 (2026-12-04 사장님 "간격 줄이고 폰트·굵기 조절") */
+.bootSmall { font: 400 .36em/1 "Franklin Gothic Book", "Segoe UI", Arial, sans-serif; margin: 0 0 0 .1em; letter-spacing: .005em; }
+.bootName { letter-spacing: -.015em; margin: -.17em 0 0; line-height: 1; }
+.bootName sup { font-size: .44em; color: #f7761a; vertical-align: .95em; margin-left: .08em; letter-spacing: 0; }
+/* 막대: 글자 아래 멀찍이, 둥근 회색 테두리 틀 안을 파란 칸 셋이 지나감 (틀 밖은 잘림) */
+.bootBar {
+  position: relative; margin-top: 1.05em; width: 2.05em; height: .22em; overflow: hidden;
+  border: max(2px, .022em) solid #b4b4b4; border-radius: .07em; background: #000;
+}
+.bootBar i {
+  position: absolute; top: calc(50% - .055em); left: 0; width: .11em; height: .11em; border-radius: .015em;
+  background: linear-gradient(#b9d0ff, #3a64e0 50%, #1d3aa8); animation: bootRun 1.6s linear infinite;
+}
+.bootBar i:nth-child(2) { left: .14em; }
+.bootBar i:nth-child(3) { left: .28em; }
+@keyframes bootRun { from { transform: translateX(-.4em); } to { transform: translateX(2.1em); } }
+@media (prefers-reduced-motion: reduce) { .bootBar i { animation-duration: 3s; } }
+
+/* ── 로그인 화면 (부팅 다음, 계정 누르면 바탕화면) ── 옛 XP 시작 화면 모양: 위 진한 파란 띠 · 가운데 밝은 파랑 · 아래 남색 띠(위 주황 선)
+   크기 = cqw (창 너비 %) → 폰·컴퓨터 같은 배치 */
+.login { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; color: #fff; font-family: "Franklin Gothic Book", "Segoe UI", Arial, sans-serif; }
+.loginTop {
+  flex: 0 0 14%; background: #00309c;
+  border-bottom: 2px solid; border-image: linear-gradient(90deg, rgba(255, 255, 255, .3), rgba(220, 235, 255, .9) 40%, rgba(255, 255, 255, .35)) 1;
+}
+.loginMid {
+  flex: 1; position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3cqw;
+  background: radial-gradient(ellipse 38% 60% at 6% 10%, rgba(175, 205, 255, .8), transparent 70%), #5a7edc;
+}
+/* 가운데 왼쪽의 희미한 세로선 */
+.loginMid::before {
+  content: ""; position: absolute; left: 19%; top: 45%; bottom: 4%; width: 1px;
+  background: linear-gradient(transparent, rgba(255, 255, 255, .35) 30%, rgba(255, 255, 255, .35) 70%, transparent);
+}
+.loginLogo { font-size: 5.2cqw; margin-left: 52%; }
+.loginHint { margin: 0 0 3cqw 27%; font-size: max(12px, 3cqw); line-height: 1.2; }
+/* 계정 칸: 왼쪽 진한 파랑 → 오른쪽으로 사라짐, 그림(노란 테두리) + 이름 */
+.user {
+  position: relative; margin: 0 12% 0 22%; display: flex; align-items: flex-start; gap: 2.2cqw; padding: 1.1cqw;
+  border: none; border-radius: 1cqw 0 0 1cqw; cursor: pointer; text-align: left; color: #fff; font: inherit;
+  background: linear-gradient(90deg, #1c4bbd, #2457c9 45%, rgba(40, 90, 205, 0));
+}
+.user:hover, .user:focus-visible { outline: none; background: linear-gradient(90deg, #1546c4, #2a5fd6 50%, rgba(40, 90, 205, 0)); }
+.userPic {
+  flex: none; width: 8.5cqw; min-width: 44px; aspect-ratio: 1; padding: .7cqw; display: flex;
+  background: #fff; border: max(2px, .35cqw) solid #f2c45a; border-radius: .6cqw;
+}
+.user:hover .userPic, .user:focus-visible .userPic { border-color: #ffd97a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); }
+.userPic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.userName { font-size: max(14px, 2.8cqw); padding-top: .6cqw; }
+.loginBottom {
+  flex: 0 0 19%; display: flex; align-items: center; justify-content: space-between; gap: 3%; padding: 0 4% 0 2%;
+  background: linear-gradient(100deg, #4b3fb6, #2a3ea8 35%, #0d35a0);
+  border-top: 3px solid; border-image: linear-gradient(90deg, rgba(247, 150, 60, .35), #f9a04a 30%, #f6a352 60%, rgba(247, 150, 60, 0)) 1;
+}
+/* Turn off computer = 사진첩 닫기 */
+.turnOff {
+  display: flex; align-items: center; gap: 1.2cqw; padding: .5cqw; border: none; background: none; cursor: pointer;
+  color: #fff; font: inherit; font-size: max(13px, 2.6cqw); white-space: nowrap;
+}
+.turnOff:hover { text-decoration: underline; }
+.powerIcon {
+  display: grid; place-items: center; width: 4cqw; min-width: 22px; aspect-ratio: 1; border-radius: .5cqw;
+  background: linear-gradient(#f9a067, #e5531a 60%, #c73d0c); border: 1px solid rgba(255, 255, 255, .7); box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.powerIcon svg { width: 62%; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+.loginNote { margin: 0; font: 1.45cqw/1.4 Tahoma, "Segoe UI", Arial, sans-serif; }
+
+/* ── 작업표시줄 (창 맨 아래, 옛 윈도우 XP 모양) ── 파란 줄 + 왼쪽 초록 start + 오른쪽 하늘색 시계 칸 */
+.taskbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; justify-content: space-between;
+  border-radius: 0 0 6px 6px; overflow: hidden; /* 창 아래 둥근 모서리 */
+  background: linear-gradient(#3f8cf3, #245edb 10%, #2257d4 50%, #2153c9 88%, #1941a5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); user-select: none;
+}
+.start {
+  display: flex; align-items: center; gap: 5px; padding: 0 20px 0 9px; border-radius: 0 13px 13px 0;
+  background: linear-gradient(#6fc068, #3a9a34 12%, #3c9e37 55%, #2f8a2c 88%, #1d6b1d);
+  box-shadow: inset -1px 0 2px rgba(0, 0, 0, .35), 1px 0 3px rgba(0, 0, 0, .3);
+  color: #fff; font: italic 700 17px/1 "Trebuchet MS", "Franklin Gothic Medium", Arial, sans-serif;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, .55);
+}
+.startFlag { width: 20px; height: auto; filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, .35)); }
+.tray {
+  display: flex; align-items: center; padding: 0 14px; min-width: 76px; justify-content: center;
+  background: linear-gradient(#1c9df5, #0f8de9 12%, #0f8be6 55%, #0b77d6 90%, #0a63c0);
+  border-left: 1px solid #0c4fb5; box-shadow: inset 1px 0 0 rgba(120, 200, 255, .6);
+  color: #fff; font-size: 12px; white-space: nowrap;
+}
+
+/* 폴더들: 창 왼쪽 끝에 촘촘한 세로 한 줄, 넘치면 오른쪽 줄로 (옛 윈도우 바탕화면처럼 — 2026-12-04 사장님 "폴더를 세로로 이런 식으로", 그 전 = 칸 118px 로 띄엄띄엄) */
+.desktop {
+  position: absolute; inset: 14px 60px 40px 10px; /* 오른쪽 = ✕ 자리, 아래 = 작업표시줄 자리 */
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 84px); grid-auto-columns: 84px;
+  gap: 4px 6px; align-content: start;
+}
+.folder {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  width: 84px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px;
+  background: none; cursor: pointer; color: #fff;
+}
+/* 마우스 올리면 파란 선택 상자 (바탕화면 아이콘처럼) */
+.folder:hover { background: rgba(160, 200, 255, .28); border-color: rgba(200, 225, 255, .6); }
+.folder:focus-visible { outline: none; background: rgba(160, 200, 255, .4); border-color: rgba(220, 235, 255, .85); }
+.icon { width: 44px; height: auto; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+/* 이름 = 흰 글씨 + 검은 그림자 (바탕화면 아이콘처럼, 하늘·잔디 위에서도 읽히게) */
+.label {
+  font-size: 12px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 4px rgba(0, 0, 0, .45);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+
+/* ── 폴더 창 = 옛 윈도우 XP 탐색기 (2026-12-04 사장님 "XP 탐색기 사진처럼 완전히") ──
+   그 전 요즘 탐색기 모양 = art/photos/PhotoFolders.explorer-modern.backup.txt */
+.winBg {
+  position: fixed; inset: 0; z-index: 10; background: rgba(30, 26, 22, .18);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .15s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+/* 창 = 파란 테두리(양옆·아래 3px) + 위 둥근 파란 제목 줄 */
+.win {
+  width: min(820px, 100%); height: min(540px, 100%);
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: 0 3px 3px; background: #0842d6; border-radius: 8px 8px 0 0;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .35); animation: pop .18s ease;
+  font: 12px/1.3 Tahoma, "Segoe UI", "Malgun Gothic", sans-serif; color: #000;
+}
+@keyframes pop { from { transform: scale(.96); opacity: 0; } }
+/* 제목 줄: 파란 윤기 + 폴더 그림 + 굵은 흰 이름 + 오른쪽 단추 셋 */
+.xpTitle {
+  flex: none; display: flex; align-items: center; gap: 5px; height: 30px; margin: 0 -3px; padding: 0 5px 0 7px;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(#3d95ff, #0a5fe8 9%, #0054e3 45%, #0663f0 86%, #0a5ddf 93%, #0b46c4);
+}
+.xpTitleIcon { width: 17px; height: auto; flex: none; }
+.xpTitleText {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #fff; font: 700 13px "Trebuchet MS", Tahoma, "Malgun Gothic", sans-serif; text-shadow: 1px 1px 0 #0f1a89;
+}
+.xpBtn {
+  flex: none; display: grid; place-items: center; width: 21px; height: 21px; padding: 0; border: 1px solid #fff; border-radius: 3px;
+  background: linear-gradient(135deg, #7eaeff, #2a66e8 55%, #1d55d8); box-shadow: inset 0 0 1px rgba(0, 0, 0, .3);
+}
+.xpBtn svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2; }
+.xpClose { cursor: pointer; background: linear-gradient(135deg, #f0a08a, #df5228 50%, #c43a12); }
+.xpClose:hover { background: linear-gradient(135deg, #ffb39c, #f0623a 50%, #d8471d); }
+/* 메뉴 줄 (연한 베이지) + 오른쪽 깃발 칸 */
+.xpMenu {
+  flex: none; display: flex; align-items: center; height: 22px; padding-left: 2px; background: #f1efe2;
+  border-bottom: 1px solid #d8d2bd; user-select: none;
+}
+.xpMenu > span { padding: 0 7px; }
+.xpMenu > .xpMenuFlag { margin-left: auto; align-self: stretch; display: grid; place-items: center; width: 34px; padding: 0; background: #fff; border-left: 1px solid #d8d2bd; }
+.xpMenuFlagSvg { width: 20px; height: auto; }
+/* 도구 줄: 큰 그림 단추들 */
+.xpTools {
+  flex: none; display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 4px; background: #f1efe2;
+  border-bottom: 1px solid #d8d2bd; white-space: nowrap; overflow: hidden; user-select: none;
+}
+.tb {
+  display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 5px; border: 1px solid transparent; border-radius: 3px;
+  background: none; font: inherit; color: #000;
+}
+button.tb { cursor: pointer; }
+button.tb:hover { border-color: #c3bfae; background: #fbfaf5; }
+.tbOff .tbIcon { filter: grayscale(.25); }
+.tbIcon { width: 24px; height: 24px; flex: none; }
+.tbDrop { font-size: 9px; color: #333; }
+.tbSep { align-self: stretch; width: 1px; margin: 5px 3px; background: #d0cab4; box-shadow: 1px 0 0 #fff; }
+/* 주소 줄: Address · 흰 칸(폴더 + 경로 + ▾) · Go */
+.xpAddress {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; background: #f1efe2;
+  border-bottom: 1px solid #d8d2bd; user-select: none;
+}
+.addrLabel { color: #7f7f7f; }
+.addrBox {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 21px; padding-left: 3px;
+  background: #fff; border: 1px solid #7f9db9;
+}
+.addrIcon { width: 16px; height: auto; flex: none; }
+.addrPath { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.addrDrop {
+  display: grid; place-items: center; width: 17px; align-self: stretch; margin: 1px; font-size: 9px; color: #4d6185;
+  background: linear-gradient(#e4ecfd, #b6cbf6); border-radius: 2px;
+}
+.addrGo { display: flex; align-items: center; gap: 4px; padding-right: 4px; }
+.addrGo i {
+  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; font-style: normal; font-size: 11px; color: #fff;
+  background: linear-gradient(#7fd26a, #2f9a24); border: 1px solid #fff; box-shadow: 0 0 0 1px #3c8a2e;
+}
+/* 아래 몸통: 왼쪽 파란 칸 + 오른쪽 흰 칸 */
+.xpBody { flex: 1; min-height: 0; display: flex; background: #fff; }
+.xpSide {
+  flex: none; width: 200px; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 12px;
+  background: linear-gradient(#7ba2e7, #6375d6);
+}
+.task { border-radius: 3px 3px 0 0; overflow: hidden; }
+.taskHead {
+  display: flex; align-items: center; justify-content: space-between; height: 25px; padding: 0 4px 0 11px;
+  background: linear-gradient(90deg, #fff 30%, #c6d3f7); color: #215dc6; font-weight: 700;
+}
+.chev { width: 18px; height: 18px; flex: none; }
+.taskBody {
+  list-style: none; margin: 0; padding: 8px 9px 9px 11px; display: flex; flex-direction: column; gap: 6px;
+  background: #d6dff7; border: 1px solid #fff; border-top: none; color: #215dc6; font-size: 11.5px;
+}
+.taskBody li { display: flex; align-items: flex-start; gap: 6px; line-height: 1.25; }
+.taskIcon { width: 16px; height: auto; flex: none; }
+/* 사진 칸들: 회색 네모 틀 안에 사진(비율 그대로) + 아래 파일 이름 (XP 썸네일 보기) */
+.files {
+  flex: 1; min-width: 0; overflow-y: auto; padding: 14px 12px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 16px 8px; align-content: start;
+}
+.file {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0;
+  border: none; background: none; cursor: pointer; font: inherit; color: #000;
+}
+.thumbBox {
+  width: 108px; aspect-ratio: 1; padding: 3px; display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #d0cfc6;
+}
+.thumbImg { width: 100%; height: 100%; object-fit: contain; display: block; }
+.fileName { padding: 1px 3px; font-size: 11.5px; }
+/* 마우스 올리면 XP 선택 모양: 틀 파랗게 + 이름 파란 바탕 흰 글씨 */
+.file:hover .thumbBox, .file:focus-visible .thumbBox { border-color: #316ac5; box-shadow: inset 0 0 0 1px #316ac5; }
+.file:hover .fileName, .file:focus-visible .fileName { background: #316ac5; color: #fff; }
+.file:focus-visible { outline: none; }
+
+/* ── 크게 보기 ── */
+.zoomImg {
+  /* 2026-12-04 사장님 "컴퓨터에서 너무 크게 뜸, 폴더 창(820×540)보다 작게" → 최대 680×450 (그 전 화면의 88%×84% 까지) */
+  max-width: min(88vw, 680px); max-height: min(84vh, 450px); width: auto; height: auto; display: block; cursor: zoom-out; /* 사진 눌러도 닫힘 */
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}
+/* 사진 + ✕ (배경 없는 흰 글자, 사진 바깥 오른쪽 위 — 2026-12-04 사장님, 바탕화면 창 ✕ 와 같은 모양) */
+.zoomFrame { position: relative; display: block; }
+.zoomX {
+  position: absolute; bottom: 100%; right: -4px; margin-bottom: 4px; padding: 2px 6px; border: none; background: none;
+  cursor: pointer; color: #fff; font-size: 24px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); opacity: .9;
+}
+.zoomX:hover { opacity: 1; transform: scale(1.12); }
+.zoomNav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 30px; line-height: 1;
+}
+.zoomNav:hover { background: rgba(255, 255, 255, .3); }
+.zoomPrev { left: 14px; }
+.zoomNext { right: 14px; }
+.zoomName { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; pointer-events: none; }
+
+/* 폰: 창이 화면 가득, 썸네일 3줄 */
+@media (max-width: 600px) {
+  /* 폰: 사진첩 창 = 세로로 조금 긴 4:5 (바탕화면 사진은 가운데 기준으로 잘림), 폴더 조금 작게 */
+  .room { padding: 16px; }
+  .screen { aspect-ratio: 4 / 5; }
+  .desktop { inset: 10px 50px 36px 6px; grid-template-rows: repeat(auto-fill, 78px); grid-auto-columns: 76px; gap: 2px 4px; }
+  .folder { width: 76px; }
+  .icon { width: 40px; }
+  .loginNote { display: none; } /* 폰: 아래 안내 두 줄은 너무 작아져서 숨김 */
+  /* 폰: 창이 세로로 길어 로고·글·계정을 크게, 왼쪽으로 */
+  .loginMid { gap: 5cqw; }
+  .loginLogo { font-size: 9cqw; margin-left: 36%; }
+  .loginHint { margin: 0 0 4cqw 14%; font-size: 4.2cqw; }
+  .user { margin: 0 4% 0 10%; gap: 3cqw; padding: 2cqw; }
+  .userPic { width: 17cqw; }
+  .userName { font-size: 4.6cqw; }
+  .label { font-size: 11.5px; }
+  .winBg { padding: 28px; } /* 2026-12-04 사장님 "폰에서 폴더 화면 너무 커, 바탕화면 창보다 작게" (그 전 = 화면 가득, padding 0) */
+  /* 폰: 폴더 창 = 바탕화면 창(358×447)보다 작게 334×410, 왼쪽 파란 칸 숨김(좁아서), 썸네일 3줄 */
+  .win { width: 100%; height: min(410px, 100%); }
+  .xpSide { display: none; }
+  span.tb .tbLabel { display: none; } /* 폰: 도구 줄이 좁아 Search·Folders 글자는 빼고 그림만 (Back 글자는 남김) */
+  .files { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; padding: 10px 8px; }
+  .thumbBox { width: 100%; }
+  /* 폰: 크게 보기 사진 = 폴더 창(334×410)보다 작게 최대 280×360 (2026-12-04 사장님 "폰에서도 창보다 큼") */
+  .zoomImg { max-width: min(72vw, 280px); max-height: min(60vh, 360px); }
+  .zoomNav { width: 38px; height: 38px; font-size: 24px; }
+  .zoomPrev { left: 6px; }
+  .zoomNext { right: 6px; }
+}

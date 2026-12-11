@@ -1,0 +1,62 @@
+/* ── 루멕 직원 소개 (StaffIntro.tsx) ── 레퍼런스: 고정폭 글씨 + 분홍 육각형 그래프
+   2026-11-20 사장님 "너무 커" → 전체 약 2/3 크기로 + 바탕 = 바(라운지)와 같은 베이지 #ebe7df */
+.screen {
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto;
+  background: #ebe7df; color: #222;
+  font-family: "Courier New", ui-monospace, Menlo, monospace;
+}
+.back { position: fixed; top: 14px; left: 12px; z-index: 2; color: #1a1a1a; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+
+/* 왼쪽 위 증명사진 4장 (3:4) */
+.ids { display: flex; flex-wrap: wrap; gap: 14px; padding: 96px 32px 40px 88px; } /* 왼쪽 88px (2026-11-20 사장님 "왼쪽에서 좀 떨어뜨려줘") */
+.idPhoto {
+  width: 120px; aspect-ratio: 3 / 4; padding: 0; border: none; cursor: pointer;
+  background: #dcd7cd; overflow: hidden;
+  box-shadow: 0 4px 10px rgba(40, 30, 20, .12); transition: transform .15s ease, box-shadow .15s ease;
+}
+.idPhoto:hover { transform: translateY(-3px); box-shadow: 0 8px 16px rgba(40, 30, 20, .18); }
+.idPhoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* 창: 사진 | 글씨(아래 붙음) | 그래프 */
+.modalBg {
+  position: fixed; inset: 0; z-index: 3; background: rgba(30, 26, 22, .45);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal {
+  position: relative; width: 100%; max-width: 900px; max-height: 92vh; overflow-y: auto;
+  background: #ebe7df; border-radius: 16px; padding: 40px 36px;
+  display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr) minmax(0, 300px); gap: 32px; align-items: end;
+}
+.modalClose { position: absolute; top: 12px; right: 14px; border: none; background: none; font-size: 20px; cursor: pointer; color: #2b2622; }
+
+.photo { aspect-ratio: 4 / 5; background: #dcd7cd; overflow: hidden; }
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.noPhoto { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #8f897f; }
+
+/* name : ?? 줄들 (사진 아래쪽에 맞춰 붙음) */
+.info { font-size: 15px; line-height: 1.6; padding-bottom: 2px; }
+.info div { display: flex; gap: .6em; }
+.info dt::after { content: " :"; }
+.info dd { word-break: keep-all; }
+
+/* 육각형 그래프 (손그림) */
+.chart { align-self: center; }
+.radar { display: block; width: 100%; height: auto; overflow: visible; }
+/* 손그림: 먹색 펜 선 + 빨간 빗금 (라운지·바 그림처럼) */
+.ring { fill: none; stroke: #2b2622; stroke-opacity: .38; stroke-width: 1.3; stroke-linecap: round; }
+.ringOuter { fill: none; stroke: #2b2622; stroke-opacity: .9; stroke-width: 2.4; stroke-linecap: round; }
+.hatch { stroke: #c8324f; stroke-width: 2; stroke-opacity: .75; }
+.area { fill: none; stroke: #b0283f; stroke-width: 3.2; stroke-linecap: round; }
+.area2 { fill: none; stroke: #b0283f; stroke-width: 1.2; stroke-opacity: .7; stroke-linecap: round; } /* 한 번 더 그은 선 */
+.axis { font-family: var(--f-pen), "Courier New", cursive; font-size: 30px; fill: #2b2622; } /* 손글씨 (나눔손글씨 펜, 글자가 작은 글꼴이라 크게) */
+
+/* 폰·좁은 화면: 사진 → 글씨 → 그래프 위아래로 */
+@media (max-width: 760px) {
+  .ids { padding: 72px 16px 30px 28px; gap: 10px; }
+  .idPhoto { width: calc((100% - 30px) / 4); max-width: 120px; }
+  .modal { grid-template-columns: 1fr; gap: 16px; padding: 36px 22px 24px; }
+  .photo { max-width: 200px; }
+  .info { font-size: 14px; }
+  .chart { max-width: 280px; width: 100%; margin: 0 auto; }
+  .back { top: 10px; left: 6px; }
+}

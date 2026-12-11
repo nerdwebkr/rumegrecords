@@ -1,0 +1,239 @@
+// ── 산타 게임: 그림 (규칙은 santaMaze.ts · santaDodge.ts) ── 2026-11-27 사장님
+// 캐릭터 = 캐릭터 생성 졸라맨처럼 단순한 졸라맨(stick): 큰 동그란 머리(얼굴 사진, 없으면 웃는 얼굴) · 만세 팔 · ㅅ자 다리, 가늘고 살짝 삐뚤한 손그림 선. 뛰면 다리를 번갈아 움직이고 팔을 살짝 흔듦
+// 코인 미로 = 크림색 바탕 + 연한 칠 벽 + 가는 먹선 + 길마다 50원·100원·500원 동전(빙글빙글 돌고 가끔 반짝), 출구는 늘 열림 (drawMaze)
+//   잡히면 "삥 뜯김": 직원이 손님을 거꾸로 들고 흔들면 동전이 튀어나와 직원에게 날아감
+// 닷지 = 우주: 남색 밤하늘 + 깜빡이는 작은 별 바탕, 날아오는 것 = 반짝이는 별, 1~4호기가 빙글빙글 떠다님, 졸라맨 선은 밝은색 (drawDodge)
+// 캐릭터 생성 미리 보기 = 둥근 원판 위에 만세 졸라맨이 몸만 360도 돎, 머리는 앞을 봄 (preview)
+// (그 전 = 산타가 선물 상자를 열어 주는 장면·손발 타원 졸라맨 santaDraw.twogame · 굵은 졸라맨 .stick1 · 블록 마을 .town · 판타지 던전 .dungeon · 레트로 픽셀 .retro · 베이지 먹선 .inkmaze …, art/santa/*.backup.txt)
+import { PAGE2 } from "@/app/main/objs";
+import { COLS, EXIT, MAP, ROB, ROWS, at, moving, type Game, type Mover } from "./santaMaze";
+import { AH, AW, U, type Dodge } from "./santaDodge";
+
+const INK = "#1f1b18", PAPER = "#fdf9f3", WALL = "#efe8dc", CREAM = "#f3ead8";
+type P = [number, number];
+
+// ── 1~4호기 사진 ── 사장님이 주면 public/images/santa/ 에 넣고 여기에 적기 (정사각형 가까이, 얼굴이 가운데)
+// 비어 있으면 바 그림의 직원 얼굴을 대신 씀
+export const STAFF_PHOTOS: string[] = [];
+const STAFF_ART = PAGE2.find((o) => o.id === "staff")!;
+const STAFF_FACE = [778, 670, 200, 200];  // 바 그림(2016×1472)에서 직원 얼굴 자리
+
+// 동그랗게 자른 얼굴 (머리에 들어감). into = 이미 있는 캔버스에 다시 그리기(카메라 미리 보기), mirror = 거울처럼(셀카)
+export function circle(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, into?: HTMLCanvasElement, mirror = false) {
+  const cv = into ?? document.createElement("canvas");
+  if (cv.width !== 192) { cv.width = cv.height = 192; }
+  const c = cv.getContext("2d")!;
+  c.save(); c.clearRect(0, 0, 192, 192);
+  c.beginPath(); c.arc(96, 96, 96, 0, 7); c.clip();
+  c.fillStyle = "#fffaf0"; c.fillRect(0, 0, 192, 192);
+  if (mirror) { c.translate(192, 0); c.scale(-1, 1); }
+  c.drawImage(src, sx, sy, sw, sh, 0, 0, 192, 192);
+  c.restore();
+  return cv;
+}
+// 1~4호기 얼굴: 사진(있으면) 또는 바 그림 직원 얼굴. 받는 대로 채워짐
+export function staffFaces() {
+  const out: (HTMLCanvasElement | null)[] = [null, null, null, null];
+  if (STAFF_PHOTOS.filter(Boolean).length < 4) { // 바 그림 직원 얼굴: 그림 좌표 → 파일 좌표
+    const [x, y, w, h] = STAFF_ART.pos, box = [(x * 2016) / 100, (y * 1472) / 100, (w * 2016) / 100, (h * 1472) / 100];
+    const im = new Image();
+    im.onload = () => { const kx = im.naturalWidth / box[2], ky = im.naturalHeight / box[3]; const cv = circle(im, (STAFF_FACE[0] - box[0]) * kx, (STAFF_FACE[1] - box[1]) * ky, STAFF_FACE[2] * kx, STAFF_FACE[3] * ky); for (let k = 0; k < 4; k++) if (!STAFF_PHOTOS[k]) out[k] = cv; };
+    im.src = `/images/page2/${STAFF_ART.img}`;
+  }
+  STAFF_PHOTOS.forEach((src, i) => {
+    if (!src) return;
+    const im = new Image();
+    im.onload = () => { const s = Math.min(im.naturalWidth, im.naturalHeight); out[i] = circle(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s); };
+    im.src = src;
+  });
+  return out;
+}
+
+// ── 만세 졸라맨 ── 큰 동그란 머리 + 웃는 얼굴(사진이 있으면 사진), 몸 중간에서 팔을 V자로 번쩍, 다리는 ㅅ자, 가늘고 살짝 삐뚤한 손그림 선 (2026-11-26 사장님이 준 그림처럼)
+// 캐릭터 생성(hello)과 게임 속(stick) 모두 이 모양 (2026-11-27 사장님 "게임 속 졸라맨도 캐릭터 생성 졸라맨처럼")
+// (x, foot) = 발 가운데, u = 키. 머리 가운데 = 발에서 0.8u 위
+// turn = 몸만 도는 각도(머리는 늘 앞) · walk/go = 뛰는 박자/뛰는 중 · dir = 보는 쪽 · flip/shake = 거꾸로 들림·흔들림(삥 뜯길 때) · num = 직원 번호 · ink = 선 색
+type Pose = { ink?: string; num?: number; walk?: number; go?: boolean; dir?: number; turn?: number; flip?: number; shake?: number };
+function stick(c: CanvasRenderingContext2D, x: number, foot: number, u: number, face: HTMLCanvasElement | null, p: Pose = {}) {
+  const ink = p.ink ?? INK, k = Math.cos(p.turn ?? 0), K = (px: number) => x + (px - x) * k, run = p.go ? 1 : 0, ph = (p.walk ?? 0) * Math.PI * 1.6, dir = p.dir ?? 1;
+  const hr = 0.2 * u, up = run * Math.abs(Math.sin(ph)) * 0.03 * u;
+  const hy = foot - 0.8 * u - up, neck = hy + hr, joint = neck + 0.16 * u, hip = foot - 0.24 * u - up, lw = Math.max(1, 0.016 * u);
+  let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const wob = (a: P, b: P, n = 5) => { c.beginPath(); for (let i = 0; i <= n; i++) { const f = i / n, j = i && i < n ? rnd() * u * 0.006 : 0; const px = a[0] + (b[0] - a[0]) * f + j, py = a[1] + (b[1] - a[1]) * f + j; if (i) c.lineTo(K(px), py); else c.moveTo(K(px), py); } c.stroke(); }; // 손그림 선 (매번 같은 모양)
+  c.save();
+  if (p.flip || p.shake) { const cy = foot - 0.5 * u; c.translate(x, cy); c.rotate(Math.PI * (p.flip ?? 0) + (p.shake ?? 0)); c.translate(-x, -cy); } // 거꾸로 들고 흔들기 · 우주에서 빙글빙글
+  c.lineCap = c.lineJoin = "round"; c.lineWidth = lw; c.strokeStyle = ink;
+  if (!p.flip) { c.fillStyle = ink === INK ? "rgba(0, 0, 0, .07)" : "rgba(255, 255, 255, .08)"; c.beginPath(); c.ellipse(x, foot + lw, 0.14 * u, 0.025 * u, 0, 0, 7); c.fill(); } // 그림자
+  wob([x, neck], [x - 0.004 * u, hip], 7);                                                                    // 몸
+  const sw = run ? Math.sin(ph) : 0;                                                                         // 뛸 때 다리 번갈아
+  wob([x, hip], [x - 0.12 * u + dir * sw * 0.08 * u, foot - Math.max(0, sw) * 0.06 * u]);
+  wob([x, hip], [x + 0.12 * u - dir * sw * 0.08 * u, foot - 0.01 * u - Math.max(0, -sw) * 0.06 * u]);
+  const arm = run ? Math.cos(ph) * 0.03 * u : 0;                                                             // 뛸 때 팔 살짝 흔들
+  wob([x, joint], [x - 0.2 * u, neck - 0.02 * u + arm]); wob([x, joint], [x + 0.23 * u, neck - 0.08 * u - arm]); // 팔 V자 (만세)
+  // 머리: 살짝 찌그러진 손그림 동그라미, 몸이 돌아도 머리는 앞을 봄
+  if (face) { c.save(); c.beginPath(); c.arc(x, hy, hr, 0, 7); c.clip(); c.drawImage(face, x - hr, hy - hr, hr * 2, hr * 2); c.restore(); }
+  c.beginPath();
+  for (let i = 0; i <= 24; i++) { const a = (i / 24) * 6.283, r = hr * (1 + (i % 24 ? rnd() * 0.04 : 0) + Math.sin(a * 2 + 0.6) * 0.03); const px = x + Math.cos(a) * r * 1.03, py = hy + Math.sin(a) * r; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+  c.closePath(); c.stroke();
+  if (!face) { // 웃는 얼굴
+    c.fillStyle = ink;
+    for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * hr * 0.33, hy - hr * 0.27, lw * 0.9, 0, 7); c.fill(); }
+    c.beginPath(); c.moveTo(x - hr * 0.52, hy + hr * 0.12); c.quadraticCurveTo(x - hr * 0.05, hy + hr * 0.6, x + hr * 0.5, hy + hr * 0.08); c.lineTo(x + hr * 0.56, hy + hr * 0.02); c.stroke();
+  }
+  if (p.num) { // 직원 번호 (머리 오른쪽 위)
+    const bx = x + hr * 1.05, by = hy - hr * 0.9, br = Math.max(5, 0.08 * u);
+    c.fillStyle = "#fff"; c.strokeStyle = INK; c.lineWidth = Math.max(1, lw * 0.8); c.beginPath(); c.arc(bx, by, br, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = INK; c.font = `800 ${Math.round(br * 1.35)}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(p.num), bx, by + br * 0.08);
+  }
+  c.restore();
+}
+
+// ── 동전 (사장님이 준 100원 사진 참고) ── 은색 동전 + 테두리 점무늬 + 숫자만 간단히 (사진·초상은 안 씀: 초상 저작권 · 한국은행 화폐 도안 이용 기준)
+// 50원 = 작게, 100원 = 보통, 500원 = 크게. 한 번만 그려 두고(96×96) 늘려 씀
+const wonPx = new Map<number, HTMLCanvasElement>();
+function wonSprite(v: number) {
+  let cv = wonPx.get(v);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = cv.height = 96; wonPx.set(v, cv);
+  const c = cv.getContext("2d")!, m = 48, big = v >= 500;
+  const g = c.createLinearGradient(10, 10, 86, 86); g.addColorStop(0, "#f4f4f6"); g.addColorStop(0.55, big ? "#d2cfc6" : "#c6c8cd"); g.addColorStop(1, big ? "#9a968a" : "#8f9198");
+  c.fillStyle = g; c.beginPath(); c.arc(m, m, 45, 0, 7); c.fill();
+  c.lineWidth = 4; c.strokeStyle = "#5b5d63"; c.stroke();
+  c.lineWidth = 2; c.strokeStyle = "rgba(255, 255, 255, .7)"; c.beginPath(); c.arc(m, m, 39, 0, 7); c.stroke();
+  c.fillStyle = "#7b7d84"; for (let i = 0; i < 28; i++) { const a = (i / 28) * 6.283; c.beginPath(); c.arc(m + Math.cos(a) * 34, m + Math.sin(a) * 34, 1.8, 0, 7); c.fill(); }
+  c.font = `900 ${v >= 100 ? 30 : 34}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = "#ffffff"; c.fillText(String(v), m + 1, m + 2);
+  c.fillStyle = "#55575d"; c.fillText(String(v), m, m);
+  return cv;
+}
+const SIZE: Record<number, number> = { 50: 0.36, 100: 0.46, 500: 0.6 }; // 동전 지름 (칸의 몇 배)
+// 동전 하나: (x, y) = 가운데, s = 지름, spin = 돌아간 각도(옆으로 서면 두께만 보임), glint = 0~1 반짝임
+function coin(c: CanvasRenderingContext2D, x: number, y: number, s: number, spin: number, glint = 0, v = 100) {
+  const w = Math.abs(Math.cos(spin));
+  c.imageSmoothingEnabled = true;
+  if (w < 0.16) { c.fillStyle = "#5b5d63"; c.fillRect(x - s * 0.07, y - s * 0.47, s * 0.14, s * 0.94); c.fillStyle = "#c6c8cd"; c.fillRect(x - s * 0.035, y - s * 0.42, s * 0.07, s * 0.84); } // 옆모습 (두께)
+  else c.drawImage(wonSprite(v), x - (s * w) / 2, y - s / 2, s * w, s);
+  if (glint > 0) sparkle(c, x + s * 0.3, y - s * 0.3, s * 0.22 * glint, "#fff");
+}
+// 네 갈래 반짝임
+function sparkle(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  c.fillStyle = color; c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill();
+}
+
+export function makeDrawer(main: CanvasRenderingContext2D) {
+  // ── 코인 미로 ── 바탕·벽은 칸 크기가 바뀔 때만 다시 그리고, 매 장면 동전·출구·캐릭터만 얹음
+  // 바깥 테두리(맨 위·아래 줄, 맨 왼쪽·오른쪽 칸)는 한 칸 대신 얇은 띠(EDGE 칸)로 그려서 안쪽 칸을 크게 (2026-11-26 사장님 "양 끝 공백 없애기")
+  const EDGE = 0.3;
+  const span = (v: number, n: number) => (v <= 1 ? v * EDGE : v >= n - 1 ? EDGE + (n - 2) + (v - (n - 1)) * EDGE : EDGE + v - 1);
+  const VX = (x: number) => span(x, COLS), VY = (y: number) => span(y, ROWS);
+  const VW = COLS - 2 + EDGE * 2, VH = ROWS - 2 + EDGE * 2;                          // 화면에서 미로 크기 (칸)
+  let base: HTMLCanvasElement | null = null, baseCs = 0;
+  const wall = (c: number, r: number) => r >= 0 && r < ROWS && MAP[r][c] === "#";
+
+  // 벽 = 연한 칠 + 길과 닿은 가장자리에만 가는 먹선 (미로 밖·터널·출구 쪽엔 선 없음)
+  function drawBase(cs: number) {
+    base = document.createElement("canvas"); base.width = Math.ceil(VW * cs); base.height = Math.ceil(VH * cs); baseCs = cs;
+    const b = base.getContext("2d")!, lw = Math.max(1, cs * 0.035);
+    const X = (c: number) => VX(c) * cs, Y = (r: number) => VY(r) * cs;
+    b.fillStyle = PAPER; b.fillRect(0, 0, base.width, base.height);
+    b.fillStyle = WALL;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (wall(c, r)) b.fillRect(X(c), Y(r), X(c + 1) - X(c), Y(r + 1) - Y(r));
+    b.strokeStyle = INK; b.lineWidth = lw; b.lineCap = "round"; b.beginPath();
+    const open = (q: number, s: number) => q >= 0 && q < COLS && s >= 0 && s < ROWS && !wall(q, s);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (!wall(c, r)) continue;
+      const x0 = X(c), x1 = X(c + 1), y0 = Y(r), y1 = Y(r + 1);
+      if (open(c, r - 1)) { b.moveTo(x0, y0); b.lineTo(x1, y0); }
+      if (open(c, r + 1)) { b.moveTo(x0, y1); b.lineTo(x1, y1); }
+      if (open(c - 1, r)) { b.moveTo(x0, y0); b.lineTo(x0, y1); }
+      if (open(c + 1, r)) { b.moveTo(x1, y0); b.lineTo(x1, y1); }
+    }
+    b.stroke();
+  }
+
+  const smooth = (a: number, b: number, t: number) => { const v = Math.min(1, Math.max(0, (t - a) / (b - a))); return v * v * (3 - 2 * v); };
+  function drawMaze(g: Game, me: HTMLCanvasElement | null, staff: (HTMLCanvasElement | null)[]) {
+    const c = main, W = c.canvas.width, H = c.canvas.height, t = g.t;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const cs = Math.floor(Math.min(W / VW, H / VH));                                  // 미로 전체가 창에 딱 들어가게 (1~4호기가 다 보이게)
+    if (!base || baseCs !== cs) drawBase(cs);
+    const ox = Math.round((W - VW * cs) / 2), oy = Math.round((H - VH * cs) / 2), lw = Math.max(1, cs * 0.035);
+    const sx = (x: number) => ox + VX(x) * cs, sy = (y: number) => oy + VY(y) * cs; // 칸 좌표 → 화면
+    c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+    c.drawImage(base!, ox, oy);
+    // 출구 (늘 열림): 아래 테두리 띠 자리에 아래 화살표
+    const dx = sx(EXIT.c), dw = sx(EXIT.c + 1) - dx, dy = sy(EXIT.r);
+    c.strokeStyle = INK; c.lineWidth = lw * 1.3; c.lineCap = "round"; c.lineJoin = "round";
+    c.beginPath(); c.moveTo(dx + dw / 2, dy - cs * 0.35); c.lineTo(dx + dw / 2, dy + cs * 0.22); c.moveTo(dx + dw * 0.3, dy); c.lineTo(dx + dw / 2, dy + cs * 0.22); c.lineTo(dx + dw * 0.7, dy); c.stroke();
+    // 동전: 칸마다 조금씩 엇갈려 빙글빙글 돌고, 가끔 하나씩 반짝
+    for (const [key, v] of g.coins) {
+      const [q, r] = key.split(",").map(Number), gl = Math.sin(t * 1.3 + q * 1.7 + r * 2.3);
+      coin(c, sx(q + 0.5), sy(r + 0.5), cs * SIZE[v], t * 2.6 + q * 0.7 + r * 0.45, gl > 0.97 ? (gl - 0.97) / 0.03 : 0, v);
+    }
+    // 졸라맨들: 칸보다 크게, 아래에 있는 것부터 (겹칠 때 앞뒤가 맞게)
+    const u = cs * 1.7, rob = g.rob, rt = rob?.t ?? 0, p = at(g.me);
+    const flip = rob ? smooth(0, 0.25, rt) * (1 - smooth(ROB - 0.3, ROB, rt)) : 0;                         // 삥 뜯길 때 거꾸로 들림
+    const shake = rob && rt > 0.25 && rt < ROB - 0.3 ? Math.sin(rt * 38) * 0.2 : 0;                    // 탈탈 흔들림
+    const list: { m: Mover; draw: (x: number, y: number) => void }[] = g.staff.map((s, i) => ({ m: s, draw: (x, y) => stick(c, x, y, u, staff[i], { num: i + 1, walk: s.walk, go: moving(s) && !rob, dir: s.face }) }));
+    list.push({ m: g.me, draw: (x, y) => { if (!rob && g.safe > 0 && Math.floor(g.safe * 8) % 2) c.globalAlpha = 0.3; stick(c, x, y - flip * cs * 0.3, u, me, { walk: g.me.walk, go: moving(g.me) && !rob, dir: g.me.face, flip, shake }); c.globalAlpha = 1; } });
+    list.sort((a, b) => at(a.m).y - at(b.m).y);
+    // 삥 뜯기는 동안엔 손님과 그 직원을 양옆으로 살짝 벌려 세움 (겹치지 않게)
+    const thief = rob ? g.staff[rob.i] : null, side = thief ? (at(g.me).x >= at(thief).x ? 1 : -1) : 0, gap = smooth(0, 0.2, rt) * cs * 0.4;
+    const nudge = (m: Mover) => (!rob ? 0 : m === g.me ? side * gap : m === thief ? -side * gap : 0);
+    for (const { m, draw } of list) { const q = at(m); draw(sx(q.x) + nudge(m), sy(q.y) + cs * 0.42); }
+    // 삥 뜯기: 거꾸로 든 손님 주머니에서 동전이 하나씩 튀어나와 직원에게 날아감
+    if (rob) {
+      const s = at(thief!), tx = sx(s.x) - side * gap, ty = sy(s.y) - cs * 0.6, px = sx(p.x) + side * gap, py = sy(p.y) - cs * 0.2;
+      for (let j = 0; j < rob.n; j++) {
+        const v = (rt - 0.3 - j * 0.16) / 0.42;
+        if (v <= 0 || v >= 1) continue;
+        coin(c, px + (tx - px) * v, py + (ty - py) * v - Math.sin(v * Math.PI) * cs * 0.9, cs * SIZE[100], rt * 14 + j);
+      }
+    }
+  }
+
+  // ── 닷지 = 우주 ── 남색 밤하늘 + 깜빡이는 작은 별 바탕, 날아오는 것 = 반짝이는 별(빛 번짐), 1~4호기는 빙글빙글 떠다님, 졸라맨 선은 밝은 크림색
+  // 돌려주는 것 = 판이 화면(CSS px)에 놓인 자리·배율 (손가락으로 끈 거리를 판 단위로 바꿀 때 씀)
+  const sky = Array.from({ length: 70 }, (_, i) => ({ x: ((i * 7919) % 1000) / 1000, y: ((i * 104729) % 997) / 997, r: 0.5 + ((i * 31) % 10) / 10, ph: i * 1.7 })); // 바탕 별 자리 (매번 같음)
+  function drawDodge(g: Dodge, me: HTMLCanvasElement | null, staff: (HTMLCanvasElement | null)[], t: number) {
+    const c = main, W = c.canvas.width, H = c.canvas.height, dpr = W / (c.canvas.clientWidth || W);
+    const s = Math.min(W / AW, H / AH), ox = (W - AW * s) / 2, oy = (H - AH * s) / 2;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0b1026"); bg.addColorStop(1, "#1c1340"); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    for (const b of sky) { c.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.5 + b.ph); c.fillStyle = "#fff"; c.beginPath(); c.arc(b.x * W, b.y * H, b.r * dpr, 0, 7); c.fill(); } // 깜빡이는 바탕 별
+    c.globalAlpha = 1;
+    c.setTransform(s, 0, 0, s, ox, oy);
+    c.save(); c.beginPath(); c.rect(0, 0, AW, AH); c.clip();
+    for (const f of g.floaters) stick(c, f.x, f.y + U * 0.5, U, staff[f.i], { num: f.i + 1, flip: f.a / Math.PI, ink: CREAM }); // 우주에 떠다니듯 빙글빙글
+    if (!(g.mode === "hit" && Math.floor(g.modeT * 10) % 2)) stick(c, g.x, g.y + U * 0.8, U, me, { walk: g.walk, go: g.moving > 0, dir: g.dir, ink: CREAM });
+    // 날아오는 별: 빛 번짐 + 반짝이는 네 갈래 (하나하나 다른 박자로)
+    g.dots.forEach((d, i) => {
+      const tw = 0.75 + 0.25 * Math.sin(t * 9 + i * 1.3);
+      const gl = c.createRadialGradient(d.x, d.y, 0, d.x, d.y, 11); gl.addColorStop(0, "rgba(255, 240, 180, .55)"); gl.addColorStop(1, "rgba(255, 240, 180, 0)");
+      c.fillStyle = gl; c.fillRect(d.x - 11, d.y - 11, 22, 22);
+      sparkle(c, d.x, d.y, 7 * tw, "#fff6d0");
+      c.fillStyle = "#fff"; c.beginPath(); c.arc(d.x, d.y, 1.8, 0, 7); c.fill();
+    });
+    c.restore();
+    c.lineWidth = 1.5; c.strokeStyle = "rgba(243, 234, 216, .5)"; c.strokeRect(0, 0, AW, AH);
+    return { s: s / dpr, ox: ox / dpr, oy: oy / dpr };
+  }
+
+  // ── 캐릭터 생성 미리 보기 ── 둥근 원판 위에 만세 졸라맨이 가만히 서서 몸만 360도 계속 돎, 머리는 앞을 봄 (face = 지금 얼굴, 없으면 웃는 얼굴)
+  function stage(w: number, h: number) { const W = main.canvas.width, H = main.canvas.height, s = Math.min(W / w, H / h); return { s, x: (W - w * s) / 2, y: (H - h * s) / 2 }; }
+  function preview(t: number, face: HTMLCanvasElement | null) {
+    const c = main, W = c.canvas.width, H = c.canvas.height, st = stage(400, 420), turn = t * 1.1;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+    c.setTransform(st.s, 0, 0, st.s, st.x, st.y);
+    // 원판: 두께 있는 둥근 판 (옆면 → 윗면) + 윗면 가장자리 점들이 같이 돌아감
+    const cx = 200, cy = 360, rx = 120, ry = 28, th = 16;
+    c.lineWidth = 3; c.strokeStyle = INK; c.lineJoin = "round";
+    c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI); c.lineTo(cx - rx, cy + th); c.ellipse(cx, cy + th, rx, ry, 0, Math.PI, 0, true); c.closePath(); c.fillStyle = WALL; c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, 7); c.fillStyle = PAPER; c.fill(); c.stroke();
+    c.fillStyle = INK;
+    for (let i = 0; i < 12; i++) { const a = turn + (i / 12) * 6.283; c.beginPath(); c.arc(cx + Math.cos(a) * rx * 0.84, cy + Math.sin(a) * ry * 0.84, 2.6, 0, 7); c.fill(); }
+    stick(c, cx, cy, 290, face, { turn });
+  }
+
+  return { drawMaze, drawDodge, preview };
+}

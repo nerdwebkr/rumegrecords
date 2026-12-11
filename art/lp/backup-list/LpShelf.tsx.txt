@@ -1,0 +1,290 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { push, restoreScroll, travel, usePop } from "@/lib/nav";
+import NavButtons from "./NavButtons";
+import { headFont } from "./fonts";
+import { loadLps, smallCover, type Lp } from "@/lib/lps";
+import LpWall from "./LpWall";
+import styles from "./LpShelf.module.css";
+
+// ── 루멕 LP장 (라운지 LP장 그림 누르면 열림, 2026-11-10) ──
+// 레퍼런스 = 사장님이 보여준 음반 웹진 The Blimp 화면 (회색 바탕 + 모서리 표시 칸 + 굵은 제목 + 표지)
+// 글꼴: 맨 위 큰 "RUMEG LP"만 검은고딕(headFont). 판 제목은 기기 기본 고딕 아주 굵게 (검은고딕은 작게 쓰면 '톰'·'료'·'트'가 알아보기 어려워서)
+// 첫 화면 = 선반·턴테이블 사진 (LpWall.tsx, 2026-11-29 사장님) → 선반 LP 누르면 아래 목록 화면(그 분류 탭), ← = 사진으로
+// 목록 화면: 위 탭 = 분류별 LP 목록 + 이번 달 추천(pick: true 인 판, 맨 앞 판이 큰 칸). 판 누르면 창이 떠서 정보 + 직원 감상평 + 앨범 이야기
+// LP 목록 = public/data/lps.json (화면 열 때만 받아옴. 판 추가·추천·감상평은 이 파일에서)
+
+// LP 한 장 모양·받아오기·작은 표지 주소 = lib/lps.ts
+
+// 추천 LP의 해·달 = 화면의 "12월, 루멕 직원들이 고른 LP"와 오른쪽 위 "2026.12 업데이트". 추천 판(lps.json pick)을 바꿀 때 이 숫자도 같이 바꾸기
+// (2026-11-25 사장님: 12월 추천을 11월에 미리 보여주려고 오늘 날짜 대신 직접 적는 방식으로 바꿈)
+const PICK_YEAR = 2026;
+const PICK_MONTH = 12;
+
+// 위 탭 목록. cats = 이 탭에 모으는 lps.json 분류 (작은 분류는 합침 — 2026-11-10 사장님과 정한 10개)
+// 분류를 새로 만들면 여기 cats 에도 넣어야 그 탭에 나옴 (안 넣으면 "전체"에만 나옴)
+const TABS: { key: string; label: string; cats?: string[] }[] = [
+  { key: "pick", label: "이번 달 추천" },
+  { key: "all", label: "전체" },
+  // 2026-11-29 사장님: 선반 6칸에 맞춰 묶음 = 가요 / 팝 / 힙합·R&B / 재즈·클래식 / 록·인디 / 전체. OST 탭은 없앰 (OST 판은 트레인스포팅·중경삼림만 남기고 록·인디로)
+  { key: "gayo", label: "가요", cats: ["80·90 가요"] },
+  { key: "pop", label: "팝", cats: ["팝"] },
+  { key: "hiprnb", label: "힙합·R&B", cats: ["힙합", "재즈힙합", "R&B·소울"] },
+  { key: "jazzclassic", label: "재즈·클래식", cats: ["재즈", "클래식"] },
+  { key: "rock", label: "록·인디", cats: ["록·인디"] },
+  { key: "japan", label: "일본 음반", cats: ["일본 음반"] },
+  { key: "kindie", label: "한국 인디", cats: ["한국 인디", "K-팝"] },
+  { key: "etc", label: "기타", cats: ["일렉트로닉", "기타"] },
+];
+
+// 줄 세우기 (2026-11-10 사장님 요청으로 "최신순" 추가)
+//   artist = 가수 이름순 → 같은 가수면 오래된 판부터 (찾기 쉽게)
+//   new    = 최신순 (판이 나온 연도가 최근인 것부터, 연도 모르는 판은 맨 뒤) → 같은 해면 가수 이름순
+type Sort = "artist" | "new";
+const SORTS: { key: Sort; label: string }[] = [
+  { key: "new", label: "최신순" },     // 버튼 순서 = 최신순 / 이름순 (2026-11-10 사장님 요청)
+  { key: "artist", label: "이름순" }, // 2026-11-10 사장님 요청으로 "가수 이름순" → "이름순"
+];
+function sortLps(list: Lp[], sort: Sort) {
+  const byArtist = (a: Lp, b: Lp) => a.artist.localeCompare(b.artist, "ko");
+  if (sort === "new") return list.sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || byArtist(a, b));
+  return list.sort((a, b) => byArtist(a, b) || (a.year ?? 9999) - (b.year ?? 9999));
+}
+
+// 탭에 들어갈 판 고르기
+function lpsOf(all: Lp[], key: string, sort: Sort) {
+  if (key === "pick") return all.filter((l) => l.pick); // 추천은 lps.json 순서 그대로 (맨 앞 = 큰 칸)
+  const tab = TABS.find((t) => t.key === key)!;
+  const list = tab.cats ? all.filter((l) => tab.cats!.includes(l.category)) : all.slice();
+  return sortLps(list, sort);
+}
+
+// 검색 (2026-11-10): 가수(본 이름 + 한글 이름)·앨범 제목·대표곡·분류에서 찾음 ("아바"로도 ABBA가 나옴). 대소문자·띄어쓰기 무시 ("톰미쉬" → "톰 미쉬", "amy" → "Amy Winehouse")
+// 탭과 상관없이 LP 전체에서 찾고, 결과 순서는 분류 탭과 같은 줄 세우기
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, "");
+function searchLps(all: Lp[], q: string, sort: Sort) {
+  const k = squash(q);
+  const hit = all.filter((l) => [l.artist, l.artist_ko ?? "", l.title, l.category, ...l.tracks].some((t) => squash(t).includes(k)));
+  return sortLps(hit, sort);
+}
+
+// 칸에 쓸 짧은 가수 이름: "에이미 와인하우스 (Amy Winehouse)" → "에이미 와인하우스" (창에선 전체 이름)
+const shortArtist = (s: string) => s.replace(/\s*\(.*\)\s*$/, "") || s;
+
+// 작은 표지 주소: /images/lp/이름.webp → /images/lp/s/이름.webp (300px, art/lp/covers.js 가 만듦)
+// 2026-11-14 LP장 빨리 뜨게: 작은 칸은 작은 표지(평균 12KB), 큰 칸·창만 원래 600px(평균 35KB)
+// 판 한 칸 (big = 추천 맨 앞 큰 칸, showPick = 분류 탭에서 추천 판에 PICK 표시)
+function Card({ lp, big, showPick, onOpen }: { lp: Lp; big?: boolean; showPick?: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className={`${styles.card} ${big ? styles.big : ""}`} onClick={onOpen}>
+      <span className={styles.cardTop}>
+        <span>{lp.category}</span>
+        {showPick && lp.pick && <span className={styles.pickMark}>■ PICK</span>}
+      </span>
+      <span className={styles.cardTitle}>
+        {shortArtist(lp.artist)} – {lp.title}
+      </span>
+      <span className={styles.cardFoot}>
+        <span className={styles.cardMeta}>
+          {lp.year && <span>{lp.year}</span>}
+          {lp.reviewer && <span>{lp.reviewer} 추천</span>}
+        </span>
+        {/* 큰 칸은 큰 표지, 작은 칸은 작은 표지 */}
+        <img className={styles.cardCover} src={big ? lp.cover : smallCover(lp.cover)} alt="" loading="lazy" draggable={false} />
+      </span>
+    </button>
+  );
+}
+
+// 판 누르면 뜨는 창: 표지 + 정보 + 직원 감상평 + 앨범 이야기 (비어 있는 칸은 안 나옴)
+function LpDetail({ lp, onClose }: { lp: Lp; onClose: () => void }) {
+  return (
+    <div className={styles.modalBg} onClick={onClose}>
+      <article className={styles.modal} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${lp.artist} - ${lp.title}`}>
+        <button type="button" className={styles.modalClose} onClick={onClose} aria-label="닫기">✕</button>
+        {/* 큰 표지 받는 동안 이미 받아 둔 작은 표지를 바탕으로 먼저 보여줌 (빈 칸으로 기다리지 않게) */}
+        <img className={styles.modalCover} src={lp.cover} alt={`${lp.title} 표지`} draggable={false}
+          style={{ backgroundImage: `url(${smallCover(lp.cover)})`, backgroundSize: "cover" }} />
+        <div className={styles.modalText}>
+          <p className={styles.modalTop}>
+            {lp.category}{lp.year ? ` / ${lp.year}` : ""}{lp.pick ? " / ■ 이번 달 추천" : ""}
+          </p>
+          <h2 className={styles.modalTitle}>{lp.title}</h2>
+          <p className={styles.modalArtist}>{lp.artist}</p>
+          <p className={styles.modalIntro}>{lp.intro}</p>
+
+          {lp.tracks.length > 0 && (
+            <section className={styles.block}>
+              <h3 className={styles.blockHead}>대표곡</h3>
+              <ol className={styles.tracks}>
+                {lp.tracks.map((t, i) => (
+                  <li key={i}><span>{String(i + 1).padStart(2, "0")}</span>{t}</li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {/* 직원 감상평 (평론가 한 줄 평처럼): 글 + 쓴 직원 이름 */}
+          {lp.review && (
+            <section className={`${styles.block} ${styles.review}`}>
+              <h3 className={styles.blockHead}>루멕 감상평</h3>
+              <p className={styles.reviewText}>{lp.review}</p>
+              {lp.reviewer && <p className={styles.reviewer}>— {lp.reviewer}</p>}
+            </section>
+          )}
+
+          {lp.story && (
+            <section className={styles.block}>
+              <h3 className={styles.blockHead}>앨범 이야기</h3>
+              <p className={styles.story}>{lp.story}</p>
+            </section>
+          )}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+export default function LpShelf({ onClose }: { onClose: () => void }) {
+  const [lps, setLps] = useState<Lp[] | null>(null); // null = 아직 받는 중
+  const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState(() => TABS.find((t) => t.key === kept("lpTab"))?.key ?? "pick");
+  const [open, setOpen] = useState<Lp | null>(null);  // 창으로 보고 있는 판
+  const [list_, setList] = useState(() => !!kept("lpList")); // 목록 화면 (false = 첫 화면 선반 사진)
+  const [q, setQ] = useState<string>(() => kept("lpSearch") ?? "");                     // 검색어 (비어 있으면 탭 목록)
+  const [sort, setSort] = useState<Sort>(() => kept("lpSort") ?? "new");    // 분류 탭·검색 결과 줄 세우기 (탭 바꿔도 그대로). 기본 = 최신순 (2026-11-29 사장님, 그 전 이름순)
+  const roomRef = useRef<HTMLDivElement>(null);
+  const gridTopRef = useRef<HTMLDivElement>(null);
+  // LP 목록 받아오기 (화면 열 때 한 번)
+  // 라운지에서 미리 받아 뒀으면 기다림 없이 바로 나옴 (loadLps 위 설명)
+  useEffect(() => {
+    loadLps()
+      .then((d) => { setLps(d); setOpen(d.find((x) => x.id === kept("lpOpen")) ?? null); }) // 새로고침 전에 열려 있던 판도 다시 엶
+      .catch(() => setFailed(true));
+  }, []);
+
+  useEffect(() => { keep({ lpTab: tab, lpSort: sort }); }, [tab, sort]); // 새로고침해도 보던 탭 그대로
+  // 탭·검색·창 = 뒤로가기 기록 한 칸씩 (lib/nav.ts)
+  function openLp(lp: Lp) {
+    if (push({ lpOpen: lp.id })) setOpen(lp);
+  }
+  // 창 닫기 (✕·바깥·Esc): 창은 바로 닫고, 쌓은 칸을 뒤로가기로 뺌 (두 번 눌러도 한 번만)
+  function closeLp() {
+    setOpen(null);
+    if (history.state?.lpOpen !== undefined) travel(-1);
+  }
+  // 검색: 치기 시작하면 한 칸 쌓고(뒤로 = 검색 전 목록), 다 지우면 그 칸을 뺌
+  function search(v: string) {
+    setQ(v);
+    if (v && q) { if (history.state?.lpSearch) keep({ lpSearch: v }); }
+    else if (v) push({ lpSearch: v, scroll: undefined }, roomRef.current);
+    else if (history.state?.lpSearch) travel(-1);
+  }
+  // 선반 LP 누름 → 그 분류 목록 화면 (뒤로가기 기록 한 칸, ← = 사진으로)
+  function openList(key: string) {
+    if (!push({ lpList: true, lpTab: key, lpSearch: undefined, scroll: undefined })) return;
+    setList(true); setTab(key); setQ("");
+    roomRef.current?.scrollTo({ top: 0 });
+  }
+  usePop(() => {
+    const st = history.state;
+    setList(!!st?.lpList);
+    setTab(TABS.find((t) => t.key === st?.lpTab)?.key ?? "pick");
+    setQ(st?.lpSearch ?? "");
+    setOpen(lps?.find((x) => x.id === st?.lpOpen) ?? null);
+    restoreScroll(roomRef.current);
+  });
+
+  // Esc 로 창 닫기
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeLp(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // 탭 바꾸면 목록 맨 위로 (머리 큰 글씨는 지나서 탭 바로 아래부터)
+  function pickTab(key: string) {
+    if (key !== tab || q) push({ lpTab: key, lpSearch: undefined, scroll: undefined }, roomRef.current);
+    setTab(key);
+    setQ(""); // 탭 누르면 검색은 지움
+    const room = roomRef.current, top = gridTopRef.current;
+    if (room && top && room.scrollTop > top.offsetTop) room.scrollTo({ top: top.offsetTop });
+  }
+
+  const searching = q.trim() !== "";
+  const list = !lps ? [] : searching ? searchLps(lps, q.trim(), sort) : lpsOf(lps, tab, sort);
+  const tabLabel = TABS.find((t) => t.key === tab)!.label;
+
+  return (
+    <>
+    <LpWall lps={lps} hidden={list_} onPick={openList} onOpenLp={openLp} onExit={onClose} />
+    {list_ && <div ref={roomRef} className={styles.room}>
+      {/* 머리: 검은 띠 + 아주 큰 글씨 */}
+      <header className={styles.head}>
+        <NavButtons className={styles.back} onExit={onClose} homeOut /> {/* 홈 = 어디서든 바로 라운지 (2026-11-29 사장님 "홈 두 번 눌러야 나가져") */}
+        <div className={`${styles.mast} ${headFont.className}`}>
+          <span>RUMEG</span>
+          <span>LP</span>
+        </div>
+        {/* "루멕이 가진 LP N장" 글씨는 2026-11-10 사장님 요청으로 뺌 → 업데이트 날짜만 오른쪽에 */}
+        <div className={styles.headSub}>
+          <span>{PICK_YEAR}.{String(PICK_MONTH).padStart(2, "0")} 업데이트</span>
+        </div>
+      </header>
+
+      {/* 분류 탭 (내려도 위에 붙어 있음). 폰은 옆으로 밀기. 탭 옆 장수 숫자는 2026-11-10 사장님 요청으로 뺌 */}
+      <nav className={styles.tabs} ref={gridTopRef}>
+        {TABS.map((t) => (
+          <button key={t.key} type="button" onClick={() => pickTab(t.key)}
+            className={`${styles.tab} ${t.key === tab && !searching ? styles.tabOn : ""}`}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* 지금 탭 이름 줄 (왼쪽) + 검색창 (오른쪽, 폰은 아래 줄로) */}
+      <div className={styles.sectionRow}>
+        {/* 장수 숫자는 2026-11-10 사장님 요청으로 뺌. 분류 탭·검색일 땐 옆에 줄 세우기 버튼 (추천은 고른 순서 그대로라 없음) */}
+        <p className={styles.section}>
+          {/* 탭 이름 글씨: 크고 굵게 (2026-11-10 사장님 요청). 옆 줄 세우기 버튼은 작은 글씨 그대로 */}
+          <b className={styles.sectionTitle}>{searching ? `'${q.trim()}' 검색` : tab === "pick" ? `${PICK_MONTH}월, 루멕 직원들이 고른 LP` : tabLabel}</b>
+          {(searching || tab !== "pick") && (
+            <span className={styles.sorts}>
+              {SORTS.map((s) => (
+                <button key={s.key} type="button" onClick={() => setSort(s.key)}
+                  className={sort === s.key ? styles.sortOn : ""} aria-pressed={sort === s.key}>
+                  {s.label}
+                </button>
+              ))}
+            </span>
+          )}
+        </p>
+        <div className={styles.search}>
+          <input type="search" value={q} onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") search(""); }}
+            placeholder="가수 · 앨범 · 곡 검색" aria-label="LP 검색" enterKeyHint="search" />
+          {q && <button type="button" onClick={() => search("")} aria-label="검색어 지우기">✕</button>}
+        </div>
+      </div>
+
+      {failed && <p className={styles.note}>LP 목록을 못 불러왔어. 새로고침 해줘.</p>}
+      {!lps && !failed && <p className={styles.note}>불러오는 중…</p>}
+      {lps && list.length === 0 && (
+        <p className={styles.note}>{searching ? "찾는 LP가 없어." : tab === "pick" ? "이번 달 추천이 아직 없어." : "이 분류엔 아직 LP가 없어."}</p>
+      )}
+
+      <div className={styles.grid}>
+        {list.map((lp, i) => (
+          <Card key={lp.id} lp={lp} big={!searching && tab === "pick" && i === 0} showPick={searching || tab !== "pick"} onOpen={() => openLp(lp)} />
+        ))}
+      </div>
+
+    </div>}
+    {/* 판 창 = 사진 화면·목록 화면 둘 다에서 (오른쪽 위 곡 창의 "LP 정보"도 이 창) */}
+    {open && <div className={styles.vars}><LpDetail lp={open} onClose={closeLp} /></div>}
+    </>
+  );
+}

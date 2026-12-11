@@ -1,0 +1,98 @@
+// ── 산타를 잡아라: 게임 규칙 (그림은 santaDraw.ts) ── 2026-11-25
+// 루멕 직원이 서울역 앞을 달려 산타를 쫓음. 누르면 폴짝. 장애물을 피하는 동안 산타와 점점 가까워지고, 다 따라잡으면 성공
+// 세 번 부딪히면 놓침. 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const CATCH_TIME = 20;     // 안 부딪히면 몇 초 만에 잡는지
+export const HIT_BACK = 0.12;     // 부딪히면 산타가 다시 멀어지는 정도 (1 = 처음 거리)
+export const LIVES = 3;           // 부딪힐 수 있는 횟수
+const SPEED_UP = 0.35;            // 끝으로 갈수록 빨라지는 정도
+const JUMP = 770, GRAVITY = 2050; // 뛰는 힘 · 떨어지는 힘
+export const GROUND = 64;         // 땅 = 화면 아래에서 이만큼 위
+
+export type Kind = "gift" | "tall" | "mug" | "snowman" | "bottles";
+export const SIZE: Record<Kind, [number, number]> = { gift: [32, 30], tall: [28, 46], mug: [34, 28], snowman: [34, 48], bottles: [36, 42] }; // 너비 · 높이
+const KINDS = Object.keys(SIZE) as Kind[];
+export type Thing = { kind: Kind; x: number; y: number; vy: number; hit: boolean };
+export type Mode = "ready" | "run" | "caught" | "fail";
+
+export type Run = {
+  mode: Mode; t: number; modeT: number;     // 전체 시간 · 지금 상태가 된 지 몇 초
+  W: number; speed: number; way: number;    // 화면 너비 · 빠르기 · 달려온 거리
+  px: number; y: number; vy: number;        // 직원 자리 (y = 땅에서 뜬 높이)
+  gap: number; lives: number; hurt: number; // 산타까지 거리(1~0) · 남은 기회 · 부딪혀 깜빡이는 시간
+  sx: number; sy: number; svy: number;      // 산타 자리
+  things: Thing[]; next: number; toss: number; want: number; // 장애물 · 다음까지 · 산타가 던지기까지 · 눌러 둔 점프
+};
+
+const playerX = (W: number) => Math.max(52, W * 0.13);
+const santaX = (W: number, px: number, gap: number) => px + 66 + gap * (W - px - 66 - 62);
+
+export function newRun(W: number, mode: Mode = "ready"): Run {
+  const px = playerX(W);
+  return { mode, t: 0, modeT: 0, W, speed: 0, way: 0, px, y: 0, vy: 0, gap: 1, lives: LIVES, hurt: 0, sx: santaX(W, px, 1), sy: 0, svy: 0, things: [], next: 0.9, toss: 6, want: 0 };
+}
+const setMode = (r: Run, m: Mode) => { r.mode = m; r.modeT = 0; };
+
+// 화면 크기가 바뀌면 (폰을 돌리거나 창을 줄이면)
+export function resize(r: Run, W: number) { r.W = W; r.px = playerX(W); }
+
+// 누름 = 폴짝 (땅에 닿기 직전에 눌러도 0.13초는 기억했다가 뜀)
+export function press(r: Run) { if (r.mode === "run") r.want = 0.13; }
+
+// dt초만큼 흐름. rnd = 0~1 마구잡이 수
+export function step(r: Run, dt: number, rnd: () => number = Math.random) {
+  r.t += dt; r.modeT += dt;
+  if (r.mode === "ready") { r.sx = santaX(r.W, r.px, 1); return; }
+  const base = 230 + r.W * 0.13;
+
+  if (r.mode === "run") {
+    r.speed = base * (1 + SPEED_UP * Math.min(1, r.modeT / CATCH_TIME)) * (r.hurt > 0.9 ? 0.55 : 1); // 부딪히면 잠깐 느려짐
+    r.gap = Math.max(0, r.gap - dt / CATCH_TIME);
+    r.hurt = Math.max(0, r.hurt - dt);
+    r.want = Math.max(0, r.want - dt);
+    if (r.want > 0 && r.y === 0) { r.vy = JUMP; r.want = 0; }
+  } else r.speed = Math.max(0, r.speed - base * 1.6 * dt); // 잡았거나 놓치면 서서히 멈춤
+  const dx = r.speed * dt;
+  r.way += dx;
+
+  // 직원·산타 뛰기
+  if (r.vy !== 0 || r.y > 0) { r.y += r.vy * dt; r.vy -= GRAVITY * dt; if (r.y <= 0) { r.y = 0; r.vy = 0; } }
+  if (r.svy !== 0 || r.sy > 0) { r.sy += r.svy * dt; r.svy -= GRAVITY * dt; if (r.sy <= 0) { r.sy = 0; r.svy = 0; } }
+
+  // 장애물 옮기기 (산타가 던진 상자는 떨어지면서)
+  for (const o of r.things) { o.x -= dx; if (o.y > 0 || o.vy > 0) { o.y += o.vy * dt; o.vy -= 1500 * dt; if (o.y <= 0) { o.y = 0; o.vy = 0; } } }
+  r.things = r.things.filter((o) => o.x > -60);
+
+  if (r.mode === "fail") { r.sx += base * 1.5 * dt; return; } // 산타는 멀리 달아남
+  if (r.mode === "caught") { r.things = r.things.filter((o) => o.x < r.px - 20); return; }
+
+  // 산타: 거리만큼 앞에서 달리고, 장애물이 다가오면 알아서 뜀
+  r.sx += (santaX(r.W, r.px, r.gap) - r.sx) * Math.min(1, dt * 3);
+  if (r.sy === 0 && r.things.some((o) => o.y === 0 && o.x > r.sx && o.x - r.sx < r.speed * 0.3)) r.svy = JUMP;
+
+  // 새 장애물 (오른쪽 밖에서). 뒤로 갈수록 자주, 절반 지나면 가끔 두 개 붙어서
+  const p = 1 - r.gap;
+  r.next -= dt;
+  if (r.next <= 0) {
+    const x = r.W + 50, add = (kind: Kind, at: number) => r.things.push({ kind, x: at, y: 0, vy: 0, hit: false });
+    add(KINDS[Math.floor(rnd() * KINDS.length)], x);
+    if (p > 0.5 && rnd() < 0.25) add("gift", x + 34);
+    r.next = 1.25 - 0.2 * p + rnd() * (0.75 - 0.25 * p);
+  }
+  // 산타가 선물 상자를 뒤로 던짐 (앞뒤로 넉넉히 빌 때만 — 피할 수 없는 자리는 안 만듦)
+  r.toss -= dt;
+  if (r.toss <= 0 && r.sy === 0 && r.sx - r.px > r.speed * 1.05 && !r.things.some((o) => Math.abs(o.x - r.sx) < r.speed * 0.95)) {
+    r.things.push({ kind: "gift", x: r.sx - 18, y: 52, vy: 190, hit: false });
+    r.toss = 4.5 + rnd() * 2.5;
+  }
+
+  // 부딪힘
+  if (r.hurt <= 0) for (const o of r.things) {
+    const [w, h] = SIZE[o.kind];
+    if (!o.hit && o.x + w * 0.34 > r.px - 9 && o.x - w * 0.34 < r.px + 11 && r.y < o.y + h * 0.72 && r.y + 60 > o.y) {
+      o.hit = true; r.lives--; r.hurt = 1.3; r.gap = Math.min(1, r.gap + HIT_BACK);
+      if (r.lives <= 0) { setMode(r, "fail"); return; }
+      break;
+    }
+  }
+  if (r.gap <= 0 && r.sx - r.px < 80) { setMode(r, "caught"); if (r.y === 0) r.vy = JUMP * 0.55; }
+}

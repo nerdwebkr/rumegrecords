@@ -1,0 +1,66 @@
+/* ── 그림판 (Paint.tsx, 2026-12-04) ── 창 모양(회색·남색 제목 줄·볼록/오목 테두리)은 win95.module.css */
+
+/* 창 크기: 바탕화면 창 안에서 뜨고 그 밖으로 안 나감 (2026-12-04 사장님 "이전 창 넘어가지 않게") — 컴퓨터 최대 640×460, 폰은 바탕화면 창 가득
+   그 전 = 화면 가운데 680×520 (바탕화면 창보다 커서 작업표시줄을 가림) */
+.paint { position: relative; width: min(640px, 100%); height: min(460px, 100%); }
+.body { flex: 1; min-height: 0; display: flex; gap: 2px; margin-top: 1px; }
+
+/* 왼쪽 도구 상자: 25px 단추 2줄 × 8 + 아래 굵기 칸 */
+.side { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 2px; }
+.tools { display: grid; grid-template-columns: repeat(2, 25px); }
+.tool {
+  display: grid; place-items: center; width: 25px; height: 25px; padding: 0; border: none; background: #c0c0c0; cursor: pointer;
+  box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+}
+.tool svg { width: 16px; height: 16px; }
+.tool[aria-disabled="true"] { cursor: default; }
+/* 고른 도구 = 눌린 단추 + 잔잔한 체크무늬 */
+.toolOn {
+  background: repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px;
+  box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080;
+}
+/* 굵기·채우기 고르는 칸 */
+.opts { width: 44px; min-height: 70px; padding: 4px 3px; display: flex; flex-direction: column; gap: 2px; background: #c0c0c0; }
+.opt { display: grid; place-items: center; min-height: 13px; padding: 2px 0; border: none; background: none; color: #000; cursor: pointer; }
+.optOn { background: #000080; color: #fff; }
+.optLine { display: block; width: 30px; background: currentColor; }
+.optDot { display: block; background: currentColor; }
+.optFill { display: block; width: 28px; height: 10px; border: 1px solid currentColor; box-sizing: border-box; }
+
+/* 가운데 작업 칸 = 흰 도화지가 꽉 채움 (2026-12-04 사장님 "하얀 배경으로 가득", 그 전 = 회색 칸 안 480×360 종이) */
+.work { flex: 1; min-width: 0; display: flex; padding: 2px; background: #fff; }
+.canvasBox { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.canvas {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: #fff;
+  touch-action: none; cursor: crosshair; /* touch-action: 폰에서 그릴 때 화면이 같이 안 움직이게 */
+}
+
+/* 아래 색 상자 */
+.colors { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 2px 3px; }
+.current {
+  position: relative; flex: none; width: 32px; height: 32px;
+  background: repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px;
+}
+.curFg, .curBg { position: absolute; width: 14px; height: 14px; box-shadow: 0 0 0 1px #808080, 1px 1px 0 1px #fff; }
+.curFg { left: 5px; top: 5px; }
+.curBg { right: 5px; bottom: 5px; }
+.palette { display: grid; grid-template-columns: repeat(14, 16px); grid-auto-rows: 16px; gap: 1px; }
+.swatch { padding: 0; border: none; cursor: pointer; }
+
+/* 저장 창 · 알림 창 (그림판 위에 뜸) */
+.dlgBg { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(0, 0, 0, .1); }
+.dlg { width: min(330px, 92%); }
+.dlgBody { display: flex; flex-direction: column; gap: 10px; padding: 12px 10px 8px; }
+.dlgRow { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.input { flex: 1; min-width: 0; height: 21px; padding: 0 4px; border: none; background: #fff; font: inherit; color: #000; }
+.input:focus { outline: none; }
+.dlgNote { margin: 0; font-size: 11.5px; color: #333; }
+.dlgMsg { margin: 4px 2px; }
+.dlgBtns { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* 폰: 색 칸은 줄어들게, 도구 칸 사이 조금 좁게 */
+@media (max-width: 600px) {
+  .palette { grid-template-columns: repeat(14, minmax(0, 16px)); grid-auto-rows: 15px; }
+  .side { gap: 4px; }
+  .opts { min-height: 56px; }
+}

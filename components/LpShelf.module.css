@@ -1,0 +1,51 @@
+/* ── 루멕 LP장 판 창 (LpShelf.tsx LpDetail) ── 2026-11-29: 목록 화면(회색 웹진 디자인)은 없애고 창만 남김 (옛 전체 = art/lp/backup-list/LpShelf.module.css.txt) */
+
+.vars {
+  --ink: #141414;   /* 글씨 */
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Malgun Gothic", monospace; /* 작은 글씨 (한글은 기본 고딕) */
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+/* ── 판 누르면 뜨는 창 ── */
+.modalBg {
+  position: fixed; inset: 0; z-index: 120; /* LP장 방 화면(100) 위, 오른쪽 위 곡 창(130) 아래 */
+  background: rgba(12, 12, 12, .62);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .18s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+.modal {
+  position: relative; width: 100%; max-width: 900px; max-height: calc(100svh - 32px); overflow-y: auto;
+  display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start;
+  background: #e2e1dd; padding: 28px; box-shadow: 0 18px 50px rgba(0, 0, 0, .4);
+  animation: rise .22s ease;
+}
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+.modalClose {
+  position: absolute; top: 8px; right: 10px; background: none; border: none; cursor: pointer;
+  font-size: 20px; color: var(--ink); padding: 4px 6px;
+}
+.modalCover { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); position: sticky; top: 0; }
+.modalText { min-width: 0; }
+.modalTop { font-family: var(--mono); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.modalTitle { font-weight: 800; letter-spacing: -.02em; font-size: clamp(28px, 3.6vw, 42px); line-height: 1.05; margin-top: 10px; word-break: keep-all; overflow-wrap: anywhere; }
+.modalArtist { font-size: 15px; font-weight: 700; margin-top: 8px; }
+.modalIntro { font-size: 14.5px; line-height: 1.7; margin-top: 14px; word-break: keep-all; }
+
+/* 창 안 칸들 (대표곡 · 감상평 · 앨범 이야기): 위에 가는 선 + 작은 제목 */
+.block { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--ink); }
+.blockHead { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: .08em; margin-bottom: 8px; }
+.tracks { list-style: none; font-size: 14px; line-height: 1.8; }
+.tracks span { font-family: var(--mono); font-size: 11px; margin-right: 10px; color: #6b6a66; }
+/* 직원 감상평: 평론가 한 줄 평처럼 크게 + 오른쪽에 쓴 사람 */
+.review { border-top-width: 3px; }
+.reviewText { font-size: 17px; line-height: 1.65; font-weight: 600; word-break: keep-all; }
+.reviewer { font-family: var(--mono); font-size: 12px; text-align: right; margin-top: 8px; }
+.story { font-size: 14px; line-height: 1.75; word-break: keep-all; color: #2b2b2a; }
+
+/* 폰: 표지 위 · 글 아래 한 줄로 */
+@media (max-width: 640px) {
+  .modal { grid-template-columns: 1fr; gap: 18px; padding: 22px 18px; }
+  .modalCover { position: static; width: min(100%, 300px); margin: 6px auto 0; }
+}

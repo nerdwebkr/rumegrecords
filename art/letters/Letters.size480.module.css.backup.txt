@@ -1,0 +1,96 @@
+/* ── 편지 모음 화면 ── */
+
+/* 바탕 = 사장님이 준 갈색 자수 천 사진 (art/letters_bg_src.jpg → letters_bg.webp, 2026-10-31). 예전 원목(letters_wood.webp, art/wood.js)은 안 씀
+   사진 한 장을 화면에 꽉 채움 (남는 부분은 잘림, 스크롤해도 제자리)
+*/
+/* 2026-12-02 사장님 "편지 페이지도 창으로": .room = 뒤 라운지를 살짝 어둡게 덮는 바탕(바깥 누르면 닫힘), .roomWin = 꽃 사진 창 (그 전 = .room 이 화면 전체 꽃 사진) */
+.room {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: rgba(30, 25, 20, .32); animation: roomIn .22s ease both;
+}
+@keyframes roomIn { from { opacity: 0; } }
+.roomWin {
+  position: absolute; /* 자리(left·top) = Letters.tsx 가 라운지 편지 그림 옆으로 계산 (2026-12-02 사장님 "옷 창처럼 편지 쪽에"), 못 찾으면 가운데(.room flex) */
+  max-width: calc(100% - 24px); max-height: calc(100svh - 24px); overflow: auto; overscroll-behavior: contain; padding: 0 22px 22px;
+  border-radius: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); /* 2026-12-02 사장님 "테두리 90도로" (그 전 6px ← 18px) */
+  animation: winUp .28s cubic-bezier(.2, .9, .3, 1.2) both;
+  background: #656565 url("/images/letters_flowers.webp") center / cover no-repeat; /* 흑백 필름 꽃 사진 (2026-10-31 사장님 요청. 원본 art/letters_flowers_src.jpg). 예전: 흰색 → 갈색 자수 천 letters_bg.webp. 2026-11-03 수채화(wall_bg.webp)로 잠깐 바꿔 봤다가 되돌림 */
+}
+
+/* 편지 모음: 카페 벽처럼 작게 한 덩어리로 모아 화면 가운데에. 한 화면에 다 보이게
+   (폭 88vw 와 '화면 높이 - 위아래 여백'에 맞는 폭 중 작은 쪽, 최대 1100px). 자세히 보려면 눌러서 크게 보기 */
+/* 편지 벽 위 작은 안내 문구: 어두운 회색 사진 위라 밝은 글씨 + 살짝 그림자 */
+/* 2026-12-02 사장님 "살짝 위로 + 나타났다 사라졌다": 문구만 12px 위로(벽 자리는 그대로 — 위 46→34, 아래 14→26) + 천천히 흐려졌다 나타남 반복 (그 전 = 가만히, art/letters/Letters.hint_still.module.css.backup.txt) */
+.hint {
+  margin: 34px auto 0; text-align: center;
+  font-size: 13px; letter-spacing: .04em; color: #f4f1ea;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+  animation: hintBlink 2.4s ease-in-out infinite;
+}
+@keyframes hintBlink { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+.hint + .board { margin-top: 26px; } /* 문구 바로 아래 벽 (문구가 생긴 만큼 위 여백 줄임) */
+.board {
+  position: relative; margin: 64px auto 0;
+  width: min(calc(100vw - 72px), calc((94svh - 110px) * 779 / 715), 480px); /* 2026-12-02 사장님 "크기를 줄여줘" 900 → 480px.  779/715 = Letters.tsx BOARD_W/BOARD_H. 창 안이라 창 여백만큼 작게 (2026-12-02, 그 전 88vw · 100svh - 104px · 1100px) */
+}
+@keyframes winUp { from { transform: translateY(14px) scale(.96); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .room, .roomWin, .hint { animation: none; } }
+
+/* 편지 한 장: 오려낸 모양(찢긴 가장자리 포함) 따라 그림자 → 벽에 붙어 있는 느낌 */
+.letter {
+  position: absolute; display: block; height: auto;
+  padding: 0; border: none; background: none; cursor: zoom-in; /* 누르면 크게 보기 */
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)) drop-shadow(0 6px 12px rgba(0, 0, 0, .3)); /* 회색 사진 위라 그림자 진하게 */
+  user-select: none;
+}
+.letter img { width: 100%; height: 100%; display: block; }
+/* 루멕 도감 수첩: 다른 편지처럼 가만히 있고, 수첩 모양 따라 테두리만 얇게 금빛으로 빛남. 마우스 올리면 봉투처럼 살짝 들림
+   (2026-11-28 사장님 "수첩도 가만히, 마우스 대면 호버, 빛나는 건 유지" — 그 전 = 계속 앞으로 들렸다 들어가며 빛이 숨 쉬듯) */
+.notebook { cursor: pointer; }
+.notebook:hover { translate: 0 -2px; }
+.notebook img { filter: drop-shadow(0 0 1.5px rgba(255, 228, 155, .95)) drop-shadow(0 0 5px rgba(255, 208, 115, .6)); }
+
+/* 크게 보기: 화면 안에 꽉 차게 (너비는 Letters.tsx 에서 편지 비율로 계산 — 작은 쪽지도 크게) */
+.zoomImg {
+  height: auto; display: block; cursor: zoom-out; /* 다시 누르면 접힘 (2026-12-02, 그 전 default) */
+  filter: drop-shadow(0 10px 30px rgba(0, 0, 0, .4)); /* 찢긴 종이도 모양 따라 그림자 */
+}
+
+/* 왼쪽 위 돌아가기 화살표 (사진 벽과 같은 모양) */
+/* 오른쪽 위 ✕ = 창 닫기 (2026-12-02 사장님 "X 만", 그 전 왼쪽 위 홈·← .back) — 옷 가게 팀 사진 창 ✕ 와 같은 모양 */
+.winX { position: absolute; top: 10px; right: 10px; z-index: 2; width: 34px; height: 34px; padding: 7px; border: none; border-radius: 50%; background: none; color: #f4f1ea; cursor: pointer; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .6)); }
+.winX svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.winX:hover, .winX:focus-visible { background: rgba(0, 0, 0, .25); outline: none; }
+
+/* ── 편지봉투 (봉투 사진: public/images/envelopes) ── */
+.envelope { cursor: pointer; } /* 봉투는 '열기' */
+.envelope:hover { translate: 0 -2px; } /* 마우스 올리면 살짝 들림 */
+
+/* 봉투 여는 창: 어두운 바탕이 서서히 깔림 */
+.openBg {
+  position: fixed; inset: 0; z-index: 30;
+  background: rgba(30, 20, 10, 0); transition: background .4s ease; cursor: zoom-out;
+}
+.openBgOn { background: rgba(30, 20, 10, .72); }
+
+/* 봉투+편지 무대: 화면 가운데 기준 (벽 자리 → 가운데로 날아옴) */
+.openStage {
+  position: absolute; left: 50%; top: 50%;
+  transition: transform .46s cubic-bezier(.2, .7, .2, 1);
+}
+/* 봉투 사진 (편지 앞). 마지막 단계에선 아래로 내려가며 사라짐 (Letters.tsx 에서 style) */
+.openEnv {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 2;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .35));
+  transition: transform .45s ease, opacity .45s ease;
+}
+/* 편지가 나오기 직전 봉투가 살짝 흔들림 */
+.wiggle { animation: wiggle .32s ease; }
+@keyframes wiggle { 25% { rotate: -2.5deg; } 60% { rotate: 2deg; } 100% { rotate: 0deg; } }
+
+/* 편지: 봉투 뒤 → 위로 빠져나옴 → 화면 가득 */
+.openLetter {
+  position: absolute; left: 50%; top: 50%; display: block; cursor: default;
+  transition: transform .5s cubic-bezier(.3, .7, .2, 1), filter .5s ease;
+}
+.openLetterShown { filter: drop-shadow(0 10px 30px rgba(0, 0, 0, .4)); }

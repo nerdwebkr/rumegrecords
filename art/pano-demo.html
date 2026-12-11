@@ -1,0 +1,168 @@
+<title>루멕 파노라마 데모</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+  /* 레이아웃: 위 얇은 바 + 아래 가로 파노라마(라운지 → 바). 장면 높이 = min(화면 높이, 화면 폭 ÷ 그림 비율) */
+  :root {
+    --paper: #f6f1e7;      /* 스케치 종이 */
+    --ink: #1b1f24;        /* 펜 선 색 */
+    --muted: #6d675c;
+    --red: #d8402f;        /* 외관 Cafe/Bar 동그라미 빨강 */
+    --warn: #c98a12;       /* 너무 작은 버튼 */
+    --sheet: #fffdf8;
+    --body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+  html, body { height: 100%; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--body); display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── 위 바 ── */
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+  .bar h1 { font-size: 15px; font-weight: 600; letter-spacing: .12em; margin: 0; }
+  .bar .spacer { flex: 1; }
+  .bar button {
+    font: 500 13px var(--body); color: var(--ink); background: transparent;
+    border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: 999px; padding: 6px 12px; cursor: pointer;
+  }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .bar button:focus-visible, .hot:focus-visible, .sheet button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  .size { font: 500 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ── 파노라마: 가로 스크롤 상자 ── */
+  .pano { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; container-type: size; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  /* 화면이 가로로 넓으면(컴퓨터) 장면 하나씩 딱딱 넘어감 */
+  @media (orientation: landscape) and (pointer: fine) { .pano { scroll-snap-type: x mandatory; } .scene { scroll-snap-align: start; } }
+  .scene { position: relative; flex: none; align-self: center; }
+  .scene img { display: block; width: 100%; height: 100%; max-width: none; user-select: none; -webkit-user-drag: none; }
+  #lounge { aspect-ratio: 2959 / 1400; height: min(100cqh, 100cqw * 1400 / 2959); }
+  #bar    { aspect-ratio: 2759 / 1400; height: min(100cqh, 100cqw * 1400 / 2759); }
+  /* 폰 세로 화면: 폭에 맞추지 말고 높이를 꽉 채움 → 넘치는 가로는 밀어서 봄 */
+  @media (orientation: portrait) { #lounge, #bar { height: 100cqh; } }
+
+  /* ── 버튼 영역 (그림 위 % 좌표) ── */
+  .hot { position: absolute; background: transparent; border: 2px dashed transparent; border-radius: 6px; cursor: pointer; padding: 0; transition: background .15s; }
+  .hot:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
+  .show .hot { border-color: var(--red); background: color-mix(in srgb, var(--red) 6%, transparent); }
+  .show .hot.small { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+  .hot span { display: none; position: absolute; left: 4px; top: 4px; font: 600 11px var(--body); color: var(--paper); background: var(--red); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+  .show .hot span { display: block; }
+  .show .hot.small span { background: var(--warn); }
+
+  /* ── 폰 안내 ── */
+  .hint { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 13px; color: var(--paper); background: color-mix(in srgb, var(--ink) 82%, transparent); padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity .4s; white-space: nowrap; }
+  .hint.gone { opacity: 0; }
+  @media (orientation: landscape) and (pointer: fine) { .hint { display: none; } }
+
+  /* ── 눌렀을 때 뜨는 창 ── */
+  .veil { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .veil[hidden] { display: none; }
+  .sheet { background: var(--sheet); width: 100%; max-width: 440px; border-radius: 16px 16px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; }
+  @media (min-width: 700px) { .veil { align-items: center; } .sheet { border-radius: 12px; } }
+  .sheet h2 { margin: 0; font-size: 18px; text-wrap: balance; }
+  .sheet p { margin: 0; color: var(--muted); line-height: 1.6; font-size: 14px; }
+  .sheet .px { font: 500 12px var(--mono); color: var(--muted); }
+  .sheet button { justify-self: end; margin-top: 6px; font: 600 14px var(--body); background: var(--ink); color: var(--paper); border: 0; border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<header class="bar">
+  <h1>RUMEG</h1>
+  <button id="goLounge" type="button">라운지</button>
+  <button id="goBar" type="button">바</button>
+  <span class="spacer"></span>
+  <span class="size" id="sizeInfo"></span>
+  <button id="toggle" type="button" aria-pressed="true">버튼 영역 보기</button>
+</header>
+
+<main class="pano show" id="pano">
+  <section class="scene" id="lounge"><img src="__LOUNGE__" alt="루멕 라운지 스케치"></section>
+  <section class="scene" id="bar"><img src="__BAR__" alt="루멕 바 스케치"></section>
+</main>
+
+<div class="hint" id="hint">← 옆으로 밀어서 둘러보기 →</div>
+<div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <h2 id="sheetTitle"></h2><p id="sheetBody"></p><span class="px" id="sheetPx"></span>
+  <button type="button" id="closeSheet">닫기</button>
+</div></div>
+
+<script>
+  // 버튼 목록: [장면, 이름, 눌렀을 때 들어갈 내용, left%, top%, width%, height%]  (스케치 기준 좌표)
+  const SPOTS = [
+    ['lounge', '조명',          '아직 정해지지 않음',                 0,    33,   10.3, 29.5],
+    ['lounge', 'RUMEG 액자',    '아직 정해지지 않음',                 12.2, 21.1, 12.2, 39],
+    ['lounge', '소파',          '방명록 (손님들과의 추억)',            0,    63.1, 27.5, 34],
+    ['lounge', '편지',          '손님들이 써준 편지',                  28.6, 7.7,  8.4,  22.5],
+    ['lounge', '앨범',          '루멕 사진첩',                         42.4, 9,    9.4,  20.3],
+    ['lounge', '작은 액자',     '아직 정해지지 않음',                 26.6, 42.5, 5,    19.3],
+    ['lounge', '중간 액자',     '아직 정해지지 않음',                 33.3, 35.1, 8.1,  22.7],
+    ['lounge', 'Instagram',     '인스타그램 링크',                     47.2, 36.2, 8.9,  24.8],
+    ['lounge', '사람',          '아직 정해지지 않음',                 37.4, 46.5, 10.4, 53.5],
+    ['lounge', '티셔츠',        '옷 · 굿즈',                           62.2, 5.3,  25.6, 31.4],
+    ['lounge', 'LP장',          '아직 정해지지 않음',                 75.3, 37.3, 17.1, 30.4],
+    ['lounge', '⇒ 바로',        '바 화면으로 넘어가기',                95,   54.4, 5,    8.3, 'next'],
+    ['bar',    '커피 머신',     '카페 메뉴',                           0,    24,   17.2, 25.9],
+    ['bar',    '술 선반',       '바 메뉴',                             25.9, 9.9,  31.9, 37.6],
+    ['bar',    'RUMEG 로고',    '아직 정해지지 않음',                 36.1, 49.9, 11.3, 9.2],
+    ['bar',    '케이크',        '디저트 메뉴',                         23.8, 66.5, 12.2, 11.7],
+    ['bar',    '음료',          '음료 메뉴',                           38,   60.4, 6.5,  17.9],
+    ['bar',    'Vinyl Player',  'DJ · 이벤트 일정',                    65,   4.3,  33.1, 68.4],
+  ];
+
+  const pano = document.getElementById('pano');
+  const MIN = 44; // 손가락으로 누르기 편한 최소 크기(px). 애플·구글 가이드 기준
+
+  // 그림 위에 버튼 깔기
+  const els = SPOTS.map(([scene, name, body, l, t, w, h, action]) => {
+    const b = document.createElement('button');
+    b.className = 'hot'; b.type = 'button';
+    b.style.cssText = `left:${l}%;top:${t}%;width:${w}%;height:${h}%`;
+    b.setAttribute('aria-label', name);
+    b.innerHTML = '<span></span>'; b.firstChild.textContent = name;
+    b.addEventListener('click', () => action === 'next' ? go('bar') : open(name, body, b));
+    document.getElementById(scene).appendChild(b);
+    return b;
+  });
+
+  // 지금 화면에서 버튼 실제 크기 재서, 44px 안 되면 노란색으로 표시
+  function measure() {
+    let small = 0;
+    els.forEach(b => {
+      const r = b.getBoundingClientRect();
+      const isSmall = r.width < MIN || r.height < MIN;
+      b.classList.toggle('small', isSmall); if (isSmall) small++;
+    });
+    const h = Math.round(document.getElementById('lounge').getBoundingClientRect().height);
+    document.getElementById('sizeInfo').textContent = `그림 높이 ${h}px · 작은 버튼 ${small}개`;
+  }
+  new ResizeObserver(measure).observe(pano);
+
+  // 장면 이동
+  function go(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }); }
+  document.getElementById('goLounge').onclick = () => go('lounge');
+  document.getElementById('goBar').onclick = () => go('bar');
+
+  // 버튼 영역 보기 토글
+  const toggle = document.getElementById('toggle');
+  toggle.onclick = () => {
+    const on = toggle.getAttribute('aria-pressed') !== 'true';
+    toggle.setAttribute('aria-pressed', on); pano.classList.toggle('show', on);
+  };
+
+  // 한 번 밀면 안내 문구 사라짐
+  pano.addEventListener('scroll', () => document.getElementById('hint').classList.add('gone'), { once: true, passive: true });
+
+  // 눌렀을 때 창
+  const veil = document.getElementById('veil');
+  function open(name, body, b) {
+    const r = b.getBoundingClientRect();
+    document.getElementById('sheetTitle').textContent = name;
+    document.getElementById('sheetBody').textContent = body;
+    document.getElementById('sheetPx').textContent = `지금 화면에서 버튼 크기 ${Math.round(r.width)} × ${Math.round(r.height)}px`;
+    veil.hidden = false; document.getElementById('closeSheet').focus();
+  }
+  const close = () => veil.hidden = true;
+  document.getElementById('closeSheet').onclick = close;
+  veil.addEventListener('click', e => { if (e.target === veil) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+</script>

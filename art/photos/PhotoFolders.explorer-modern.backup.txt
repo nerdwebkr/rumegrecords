@@ -1,0 +1,92 @@
+// 2026-12-04 까지 쓴 폴더 창 (요즘 윈도우 탐색기 모양: 탭 + 주소 줄 + 썸네일 + 아래 N개 항목) — PhotoFolders.tsx / .module.css 에서 떼어 둠
+// 폰 부분(@media)은 .win{width:100%;height:100%;border-radius:0} .files{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 4px;padding:10px 8px} .fileName{font-size:12px}
+
+// ── TSX ──
+{/* 폴더 창 (탐색기처럼): 제목 줄 · 주소 줄 · 사진 썸네일 + 파일 이름 */}
+      {folder && (
+        <div className={styles.winBg} onClick={(e) => { e.stopPropagation(); closeFolder(); }}>
+          <section className={styles.win} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={folder.name}>
+            <header className={styles.titleBar}>
+              <span className={styles.tab}>
+                <svg viewBox="0 0 64 52" className={styles.tabIcon} aria-hidden="true">
+                  <path d="M2 7a3 3 0 0 1 3-3h17.5l5 5H59a3 3 0 0 1 3 3v33a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#e9a91c" />
+                  <path d="M2 16a3 3 0 0 1 3-3h54a3 3 0 0 1 3 3v29a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#ffd45c" />
+                </svg>
+                <span className={styles.tabText}>{folder.name}</span>
+              </span>
+              <button type="button" className={styles.winClose} onClick={closeFolder} aria-label="창 닫기">✕</button>
+            </header>
+            <div className={styles.address}>
+              <span>루멕 사진첩</span><span className={styles.sep}>›</span><span>{folder.name}</span>
+            </div>
+            <div className={styles.files}>
+              {folder.photos.map(([w, h], i) => (
+                <button key={i} type="button" className={styles.file} onClick={() => openZoom(i)}>
+                  {/* 썸네일: 정사각 칸 안에 사진 비율 그대로, 아래쪽에 붙임 (탐색기처럼) */}
+                  <span className={styles.thumbBox}>
+                    <img src={src(folder.dir, i)} alt={`${i + 1}.jpg`} draggable={false}
+                      className={w >= h ? styles.thumbWide : styles.thumbTall} />
+                  </span>
+                  <span className={styles.fileName}>{i + 1}.jpg</span>
+                </button>
+              ))}
+            </div>
+            <footer className={styles.status}>{count}개 항목</footer>
+          </section>
+        </div>
+      )}
+
+      
+// ── CSS ──
+/* ── 폴더 창 (탐색기처럼) ── */
+.winBg {
+  position: fixed; inset: 0; z-index: 10; background: rgba(30, 26, 22, .18);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .15s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+.win {
+  width: min(820px, 100%); height: min(520px, 100%); /* 바탕화면 창(900×562)보다 조금 작게 (2026-12-04, 그 전 880×620) */
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #fff; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .12);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .28);
+  animation: pop .18s ease;
+}
+@keyframes pop { from { transform: scale(.96); opacity: 0; } }
+/* 제목 줄: 탭(폴더 아이콘 + 이름) · 오른쪽 ✕ */
+.titleBar { display: flex; align-items: flex-end; justify-content: space-between; background: #e7ecf3; padding: 6px 0 0 8px; }
+.tab {
+  display: flex; align-items: center; gap: 8px; max-width: 70%;
+  padding: 8px 14px; background: #fff; border-radius: 8px 8px 0 0; font-size: 13px; color: #222;
+}
+.tabIcon { width: 18px; flex: none; }
+.tabText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winClose {
+  align-self: stretch; width: 46px; border: none; background: none; cursor: pointer; font-size: 15px; color: #333;
+}
+.winClose:hover { background: #e81123; color: #fff; }
+/* 주소 줄 */
+.address {
+  display: flex; align-items: center; gap: 8px; margin: 8px 10px; padding: 7px 12px;
+  border: 1px solid #dcdfe4; border-radius: 4px; font-size: 13px; color: #222;
+  white-space: nowrap; overflow: hidden;
+}
+.sep { color: #888; }
+/* 사진 칸들: 썸네일 + 파일 이름 */
+.files {
+  flex: 1; overflow-y: auto; padding: 14px 14px 20px; border-top: 1px solid #eceef1;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 10px; align-content: start;
+}
+.file {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 6px;
+  border: 1px solid transparent; border-radius: 3px; background: none; cursor: pointer;
+}
+.file:hover { background: #e5f1fb; border-color: #cce4f7; }
+/* 정사각 칸 안에 사진 비율 그대로, 아래쪽에 붙임 */
+.thumbBox { width: 100%; aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: center; }
+.thumbWide { width: 100%; height: auto; display: block; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.thumbTall { height: 100%; width: auto; max-width: 100%; display: block; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.fileName { font-size: 13px; color: #222; }
+/* 아래 상태 줄 */
+.status { padding: 6px 14px; font-size: 12px; color: #555; border-top: 1px solid #eceef1; }
+

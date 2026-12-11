@@ -1,0 +1,235 @@
+"use client";
+
+import { useEffect, useReducer, useRef, useState } from "react";
+import NavButtons from "./NavButtons";
+import { uiFont } from "./fonts";
+import { MONTHS } from "./monthData";
+import { BOX, GIFT_AT, H, PEEK, W, cover, flip, newDeck, type Face } from "./santaCards";
+import { drawFace, makeDrawer, preload } from "./santaDraw";
+import styles from "./SantaGame.module.css";
+
+// ── 산타를 잡아라 (바 선물 상자 누르면 열림, 2026-11-25 사장님, hash #santa) ──
+// 짝 맞추기: 카드 12장을 두 장씩 뒤집어 같은 그림 찾기, 마지막 짝 = 산타 → 불이 꺼졌다 켜지면 들킨 산타가 카운터에 작은 상자를 올려놓고 조용히 열어 줌
+//   → 이달의 바이츠 기프티콘을 직원에게 보여 줌 (2026-11-26, 잡으면 무조건 줌)
+// (그 전 = 깜빡 art/santa/*.blink.*, 전구 줄로 가두기 *.lasso.*, 새총 + 룰렛 *.sling.*, 달리기 *.run.*)
+// 하루(한국 시간 새벽 5시~다음 날 새벽 5시)에 한 번. 새벽 5시가 지나면 쿠폰이 사라지고 다시 할 수 있음 (2026-11-25 사장님)
+// 게임 규칙·카드 수 = santaCards.ts / 그림 = santaDraw.ts / 쿠폰 내용 = monthData.ts 맨 위 달의 바이츠
+// 기억 = 이 폰·이 브라우저에만 (localStorage rumegSanta) : 서버·DB 는 안 씀
+
+type Save = { day: string; no?: string; used?: string }; // 날짜 · 쿠폰 번호(산타를 잡으면 생김) · 직원이 확인한 시각
+const KEY = "rumegSanta";
+const TEST = process.env.NODE_ENV === "development"; // 개발 서버(localhost)에서만 true → 시험용 버튼. 배포하면 저절로 false (버튼 안 보임)
+const RESET_HOUR = 5; // 하루가 바뀌는 시각 (한국 시간 새벽 5시)
+
+// 한국 시간 (손님 폰이 어느 나라 시간이든)
+const ymd = (ago = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() - ago * 3600000); // 2026-12-01
+const today = () => ymd(RESET_HOUR); // 게임의 "오늘" = 5시간 전의 날짜 → 새벽 4시 59분까지는 어제
+const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(); // 21:05:09
+
+const until = () => { const [, mm, dd] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() + (24 - RESET_HOUR) * 3600000).split("-"); return `${+mm}월 ${+dd}일 새벽 ${RESET_HOUR}시까지`; }; // 다음 새벽 5시
+const newNo = () => String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000)); // 쿠폰 번호 8자리
+
+function load(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
+    if (s?.day === today()) return s; // 어제 것은 버림
+  } catch {}
+  return { day: today() };
+}
+
+export default function SantaGame({ onClose }: { onClose: () => void }) {
+  const [save, setSave] = useState<Save>(load);
+  const [from, setFrom] = useState<{ x: number; y: number } | null>(null); // 방금 잡았을 때: 쿠폰이 올라오는 상자 자리 (화면 가운데에서 얼마나 떨어졌는지)
+  const [skip, setSkip] = useState(false); // 시험용: 산타가 들킨 데부터
+  const [round, setRound] = useState(0); // 시험용 버튼을 누를 때마다 화면을 새로 시작
+  const keepSave = (s: Save) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} setSave(s); };
+
+  // 새벽 5시가 지나면 처음으로 (다른 탭에서 바뀐 것도 맞춤)
+  useEffect(() => {
+    const check = () => setSave((s) => { if (s.day === today()) return s; setFrom(null); return { day: today() }; });
+    const timer = setInterval(check, 1000);
+    const other = (e: StorageEvent) => { if (e.key === KEY) setSave(load()); };
+    window.addEventListener("storage", other);
+    return () => { clearInterval(timer); window.removeEventListener("storage", other); };
+  }, []);
+
+  const caught = (at: { x: number; y: number }) => { setFrom(at); keepSave({ day: today(), no: newNo() }); };
+  // 시험용: 하루 한 번 제한 없이 다시 하기 (end = 산타가 들킨 장면부터)
+  const again = (end: boolean) => { setFrom(null); setSkip(end); keepSave({ day: today() }); setRound((n) => n + 1); };
+
+  return (
+    <div className={`${styles.screen} ${uiFont.className}`}>
+      <NavButtons className={styles.back} onExit={onClose} />
+      {(!save.no || from) && <Play key={`${round} ${save.day}`} end={skip} onCaught={caught} />}
+      {save.no && <Gift key={save.no} save={save} from={from} onUsed={() => keepSave({ ...save, used: clock().slice(0, 5) })} />}
+      {TEST && (
+        <div className={styles.test}>
+          <span>시험용 (배포하면 안 보임)</span>
+          <button type="button" onClick={() => again(false)}>게임 처음부터</button>
+          <button type="button" onClick={() => again(true)}>선물 상자부터</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 게임 → 들킨 장면 (end = 시험용: 들킨 장면부터)
+function Play({ end, onCaught }: { end: boolean; onCaught: (at: { x: number; y: number }) => void }) {
+  const [caught, setCaught] = useState(end);
+  return caught ? <Caught onCaught={onCaught} /> : <Cards onDone={() => setCaught(true)} />;
+}
+
+// ── 1. 짝 맞추기 ── 카드는 버튼(손가락·키보드 둘 다), 뒤집기는 CSS. 규칙 = santaCards.ts
+// 뒷면 LP판 = 그림 목록(page.tsx Dot)과 같은 삐뚤한 판, 카드마다 조금씩 돌려서
+const RING = "M12.4 2.3C17.8 2 21.9 6.2 21.8 11.7 21.7 17.6 17.3 21.9 11.6 21.7 5.9 21.5 2 17.2 2.2 11.8 2.4 6.3 6.6 2.4 12.9 2.4ZM12 8.2C9.8 8.2 8.2 9.9 8.2 12S9.9 15.8 12 15.8 15.8 14.1 15.8 12 14.2 8.2 12 8.2Z";
+function Cards({ onDone }: { onDone: () => void }) {
+  const [deck] = useState(newDeck);                      // 카드 상태는 이 안에서 바꾸고, 바꿀 때마다 redraw 로 다시 그림
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [end, setEnd] = useState(false);                 // 산타 짝까지 다 찾음
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => { new Set(deck.bag).forEach(preload); return () => clearTimeout(timer.current); }, [deck]); // 앞면 그림 미리 받기 (뒤집자마자 보이게)
+
+  function pick(i: number) {
+    if (end) return;
+    clearTimeout(timer.current);
+    const r = flip(deck, i);
+    if (r === "miss") timer.current = setTimeout(() => { cover(deck); redraw(); }, PEEK * 1000); // 틀리면 잠깐 보여 주고 덮기
+    if (r === "match" || r === "all") navigator.vibrate?.(30);                                  // 찾으면 폰이 살짝 부르르 (아이폰은 안 됨)
+    if (r === "all") { setEnd(true); timer.current = setTimeout(onDone, 1900); }               // 산타 짝을 보여 주고 → 불이 꺼짐
+    redraw();
+  }
+
+  return (
+    <main className={`${styles.cards} ${end ? styles.ending : ""}`}>
+      <div className={styles.head}>
+        <h1>산타를 잡아라</h1>
+        <p>같은 그림 두 장을 찾아 보세요.<br />마지막 짝에 산타가 숨어 있어요.</p>
+      </div>
+      <div className={styles.grid}>
+        {deck.cards.map((c, i) => {
+          const up = c.open || c.done;
+          return (
+            <button key={i} type="button" className={`${styles.card} ${up ? styles.up : ""} ${c.done ? styles.got : ""} ${c.done && c.face?.id === "santa" ? styles.santa : ""}`}
+              aria-label={up && c.face ? c.face.name : `${i + 1}번 카드`} onClick={() => pick(i)}>
+              <span className={styles.inner}>
+                <span className={styles.cardBack}><svg viewBox="0 0 24 24" aria-hidden="true" style={{ rotate: `${(i * 67) % 360}deg` }}><path fillRule="evenodd" d={RING} /><circle cx="12" cy="12" r="1.5" /></svg></span>
+                <span className={styles.cardFront}>{c.face && <FaceArt face={c.face} />}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </main>
+  );
+}
+// 카드 앞면 그림 (santaDraw.ts drawFace)
+function FaceArt({ face }: { face: Face }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { if (ref.current) drawFace(ref.current, face); }, [face]);
+  return <canvas ref={ref} width={300} height={400} />;
+}
+
+// 화면 크기에 맞춘 캔버스. place(화면 너비, 높이) = 그림을 몇 배(k)로 어디(ox, oy)에 놓을지. 매 장면 frame(지난 시간, 그림 도구)
+// place.current = 지금 그림 자리 (상자 자리를 화면 자리로 바꿀 때 씀)
+type Place = { k: number; ox: number; oy: number };
+function useCanvas(place: (cw: number, ch: number) => Place, frame: (dt: number, draw: ReturnType<typeof makeDrawer>) => void) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const at = useRef<Place>({ k: 1, ox: 0, oy: 0 });
+  const fn = useRef(frame), where = useRef(place);
+  useEffect(() => { fn.current = frame; where.current = place; });
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const d = makeDrawer(ctx);
+    let raf = 0, last = performance.now();
+    const fit = () => {
+      const cw = cv.clientWidth, ch = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+      if (!cw || !ch) return;
+      const { k, ox, oy } = where.current(cw, ch);
+      at.current = { k, ox, oy };
+      cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+      ctx.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, oy * dpr);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); // 다른 탭에 갔다 와도 한꺼번에 흐르지 않게
+      last = now;
+      fn.current(dt, d);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+  return { ref, place: at };
+}
+
+// 바 그림을 어디에 놓을지
+//   컴퓨터·눕힌 폰 = 뒤에 깔린 바 화면과 똑같은 자리·크기 (화면이 안 바뀐 것처럼 그 위에서)
+//   폰 세로 = 바 그림 가운데(선반·직원·케이크)를 폭에 맞춰 크게
+function stage(cw: number, ch: number): Place {
+  if (ch > cw) {
+    const k = Math.min(cw / 1040, ch / 1560), x0 = 870 - cw / k / 2, y0 = 770 - ch / k / 2;
+    return { k, ox: -x0 * k, oy: -y0 * k };
+  }
+  const r = document.querySelector('[aria-label="Bar"]')?.getBoundingClientRect();
+  const w = r?.width || Math.min(cw, (ch * W) / H), k = w / W;
+  return { k, ox: (cw - w) / 2, oy: r?.width ? r.top : (ch - H * k) / 2 };
+}
+
+// ── 2. 들킨 장면 ── 불이 꺼졌다 켜지면 직원 옆에 산타가 서 있음 → 카운터에 상자를 올려 열면 쿠폰이 그 안에서 올라옴 (santaDraw.ts caught)
+function Caught({ onCaught }: { onCaught: (at: { x: number; y: number }) => void }) {
+  const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const t = useRef(0), done = useRef(false);
+  const { ref, place } = useCanvas(stage, (dt, d) => {
+    t.current += dt;
+    d.caught(t.current, calm);
+    if (t.current > GIFT_AT && !done.current) {
+      done.current = true;
+      const { k, ox, oy } = place.current;
+      onCaught({ x: BOX.x * k + ox - innerWidth / 2, y: (BOX.y - 110) * k + oy - innerHeight / 2 });
+    }
+  });
+  return (
+    <main className={styles.play}>
+      <canvas ref={ref} aria-label="바 카운터 뒤에 산타가 서 있어요" />
+      <div className={styles.say} aria-live="polite"><p className={styles.line}>…들켰네.</p></div>
+    </main>
+  );
+}
+
+// ── 3. 이달의 바이츠 기프티콘 ── from = 방금 잡았으면 상자에서 올라옴, 새로고침이면 바로 보임
+// 쿠폰에 나오는 것 = monthData.ts 맨 위 달의 바이츠 (새 달 기사를 올리면 저절로 바뀜)
+function Gift({ save, from, onUsed }: { save: Save; from: { x: number; y: number } | null; onUsed: () => void }) {
+  const [now, setNow] = useState(clock);       // 움직이는 시계 = 캡처한 사진이 아니라는 표시
+  const [asking, setAsking] = useState(false); // "직원 확인"을 한 번 누른 상태
+  useEffect(() => { const timer = setInterval(() => setNow(clock()), 500); return () => clearInterval(timer); }, []);
+
+  const { bite, month } = MONTHS[0], no = save.no ?? "";
+  return (
+    <main className={`${styles.gift} ${from ? styles.opening : ""}`} style={from ? { "--fx": `${from.x}px`, "--fy": `${from.y}px` } as React.CSSProperties : undefined}>
+      <div className={`${styles.con} ${save.used ? styles.usedCon : ""}`}>
+        <img className={styles.photo} src={bite.photo} alt={bite.name} />
+        <div className={styles.info}>
+          <img className={styles.logo} src="/images/logo.webp?v=1" alt="Rumeg records" width={1000} height={643} />
+          <p className={styles.kind}>{Number(month.slice(5))}월의 바이츠</p>
+          <h1>{bite.name}</h1>
+          <p className={styles.one}>교환권 1개</p>
+        </div>
+        <dl className={styles.rows}>
+          <div><dt>쓰는 곳</dt><dd>루멕 매장</dd></div>
+          <div><dt>유효 기간</dt><dd>{until()}</dd></div>
+          <div><dt>쿠폰 번호</dt><dd>{no.slice(0, 4)} {no.slice(4)}</dd></div>
+          <div><dt>지금 시각</dt><dd className={styles.clock}>{now}</dd></div>
+        </dl>
+        {save.used && <span className={styles.stamp}>사용 완료<br />{save.used}</span>}
+      </div>
+      <div className={styles.foot}>
+        {!save.used && (asking
+          ? <div className={styles.ask}><p>직원만 눌러 주세요. 사용 완료로 바꿀까요?</p><button type="button" onClick={onUsed}>네, 사용 완료</button><button type="button" onClick={() => setAsking(false)}>아니요</button></div>
+          : <><p>이 화면을 직원에게 보여 주세요</p><button type="button" className={styles.staffBtn} onClick={() => setAsking(true)}>직원 확인</button></>)}
+      </div>
+    </main>
+  );
+}

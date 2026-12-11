@@ -1,0 +1,143 @@
+// ── 산타를 잡아라: 새총 게임 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-25 사장님 "새총, 은근 어렵게"
+// 무대 = 원래 바 그림(2016×1472) 그대로. 컴퓨터 = 바 화면 전체, 폰 세로 = 선반·직원·케이크가 있는 가운데만 크게(View). 산타가 선반·카운터·턴테이블·천장을 돌아다니고, 눈덩이를 당겼다 놓아 3번 맞히면 잡힘
+// 날아가는 눈덩이가 화면에서 산타에 닿으면 맞음 (2026-11-25 전엔 다 날아간 마지막 순간에만 맞아서 "맞춰도 안 맞은 걸로 나와" → 바꿈)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+// 눈덩이 개수 = 아래 TALL(폰 8개)·WIDE(컴퓨터 7개) 의 balls
+export const NEED = 3;             // 몇 번 맞혀야 잡히는지
+const FASTER = 0.18;               // 한 번 맞을 때마다 산타가 빨라지는 정도
+const FLY = 0.34, FLY_FAR = 4200;  // 날아가는 시간 = FLY + 거리 ÷ FLY_FAR (초)
+const SIZE = 1.1;                  // 맞는 범위 (1 = 산타 몸 크기)
+const BIG = 1.5;                   // 산타 크기 (1 = 처음 만든 크기, 2026-11-25 사장님 "작아서 어려워" → 1.5)
+
+export const W = 2016, H = 1472;
+// 보이는 범위: tall = 폰 세로, x0~x1 = 보이는 가로(그림 좌표), sling = 새총 자리, size = 새총 크기, hud = 맞힌 횟수 모자 자리(오른쪽 끝)
+export type View = { tall: boolean; balls: number; x0: number; x1: number; sling: { x: number; y: number }; size: number; hud: { x: number; y: number } };
+export const TALL: View = { tall: true, balls: 8, x0: 350, x1: 1390, sling: { x: 870, y: 1700 }, size: 1, hud: { x: 1390, y: 130 } };
+export const WIDE: View = { tall: false, balls: 7, x0: 0, x1: 2016, sling: { x: 900, y: 1325 }, size: 0.82, hud: { x: 2000, y: 70 } };
+export const MAX_PULL = 380, MIN_PULL = 60;   // 당길 수 있는 길이
+const POWER = 1530 / MAX_PULL;                // 당긴 길이 → 날아가는 거리
+export const COUNTER = 1160;                  // 카운터 앞선 높이 (산타가 달리고 떨어지는 곳)
+export const STAFF = { x: 765, y: 754, w: 238, h: 200 }; // 직원 얼굴 (맞히면 눈덩이 하나를 뺏김)
+
+type Kind = "high" | "low" | "counter" | "swing" | "spin" | "peek";
+type Act = { kind: Kind; t: number; dur: number; dir: 1 | -1; fake: boolean; f: number; spot: number };
+// 산타 자세: 발 자리 x·y, 크기 s, 달리기 위상 run, 왼쪽 보기 flip, 이 높이 아래는 가림 clip, 매달린 줄 rope
+export type Pose = { x: number; y: number; s: number; run: number; air: boolean; flip: boolean; clip?: number; rope?: [number, number] };
+type Ball = { x0: number; y0: number; x1: number; y1: number; t: number; dur: number };
+type Splat = { x: number; y: number; t: number };
+export type Mode = "ready" | "play" | "caught" | "fail";
+export type Game = {
+  view: View; mode: Mode; t: number; modeT: number; balls: number; hits: number;
+  act: Act | null; wait: number; last: Kind | null;
+  pull: [number, number] | null; ball: Ball | null; splats: Splat[];
+  ouch: number;                                           // 직원이 맞아서 놀란 시간
+  fall: { x: number; y: number; s: number; t: number; dir: number } | null; // 맞고 떨어지는 산타 (dir = 튕기는 쪽)
+  stop: number;                                           // 맞는 순간 잠깐 멈칫하는 시간
+};
+
+export const newGame = (mode: Mode = "ready", view: View = TALL): Game => ({ view, mode, t: 0, modeT: 0, balls: view.balls, hits: 0, act: null, wait: 0.5, last: null, pull: null, ball: null, splats: [], ouch: 0, fall: null, stop: 0 });
+
+// ── 산타 움직임 ──
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+const PEEK: [number, number][] = [[885, 772], [706, 1158], [1046, 1190], [1316, 1188], [161, 588], [1352, 528], [1610, 438]]; // 빼꼼 나오는 곳: 직원 머리 · 케이크 · 컵 · 선물 상자 | 컴퓨터만: 그라인더 · DJ 부스 · 창가
+const PEEK_TALL = 4; // 폰은 앞의 4곳만 (나머지는 화면 밖)
+// 선반 두 개를 건너다님: 왼쪽 선반(높이 a) → 틈을 폴짝 → 오른쪽 선반(높이 b)
+const shelf = (x: number, l1: number, l2: number, a: number, b: number) => {
+  if (x <= l1) return { y: a, air: false };
+  if (x >= l2) return { y: b, air: false };
+  const u = (x - l1) / (l2 - l1);
+  return { y: lerp(a, b, u) - Math.sin(u * Math.PI) * 45, air: true };
+};
+export function pose(a: Act, view: View, t = a.t): Pose {
+  let u = Math.min(1, t / a.dur);
+  if (a.fake) u = u < 0.4 ? u * 1.3 : u < 0.58 ? 0.52 - (u - 0.4) * 1.1 : 0.322 + ((u - 0.58) / 0.42) * 0.678; // 가다가 뒤로 갔다가 다시
+  const back = a.fake && t / a.dur > 0.4 && t / a.dur < 0.58, flip = (a.dir < 0) !== back, go = a.dir > 0 ? u : 1 - u;
+  if (a.kind === "high" || a.kind === "low") {
+    const hi = a.kind === "high", x = hi ? lerp(420, 1160, go) : lerp(420, 1090, go);
+    const p = hi ? shelf(x, 655, 900, 396, 368) : shelf(x, 680, 862, 620, 562);
+    return { x, y: p.y, s: 1.35 * BIG, run: t * 13 * a.f, air: p.air, flip };
+  }
+  if (a.kind === "counter") {
+    const hop = Math.max(0, Math.sin(t * 5.2 * a.f)) * 74;
+    return { x: lerp(view.x0 - 100, view.x1 + 100, go), y: COUNTER - hop, s: 2 * BIG * 0.9, run: t * 12 * a.f, air: hop > 12, flip };
+  }
+  if (a.kind === "swing") {
+    const len = 470 * Math.min(1, t / 0.45, (a.dur - t) / 0.35), g = 0.82 * Math.sin(t * 1.7 * a.f) * a.dir;
+    const px = 775 + Math.sin(g) * len, py = 235 + Math.cos(g) * len;
+    return { x: px, y: py + 70 * BIG, s: 1.5 * BIG, run: 0.6 + g, air: true, flip: Math.cos(t * 1.7 * a.f) * a.dir < 0, rope: [775, 235] };
+  }
+  if (a.kind === "spin") {
+    const w = t * 2.2 * a.f * a.dir;
+    return { x: 1823 + Math.cos(w) * 110, y: 1160 + Math.sin(w) * 41, s: 1.5 * BIG * Math.min(1, t / 0.2, (a.dur - t) / 0.2), run: 0.5, air: false, flip: Math.sin(w) * a.dir > 0 };
+  }
+  const [sx, sy] = PEEK[a.spot], up = Math.min(1, t / 0.18, (a.dur - t) / 0.18);
+  return { x: sx, y: sy + 132 * BIG * (1 - Math.max(0, up) * 0.78), s: 1.5 * BIG, run: 0.4, air: false, flip: a.dir < 0, clip: sy };
+}
+function newAct(g: Game, rnd: () => number): Act {
+  const kinds = (["high", "low", "counter", "swing", "spin", "peek"] as Kind[]).filter((k) => k !== g.last && !(g.view.tall && k === "spin")); // 턴테이블은 컴퓨터에서만 보임
+  const kind = kinds[Math.floor(rnd() * kinds.length)], f = 1 + FASTER * g.hits;
+  const base = { high: 2.9, low: 2.7, counter: (g.view.x1 - g.view.x0 + 200) / 460, swing: 3.8, spin: 2.6, peek: 1.35 }[kind];
+  return { kind, t: 0, dur: base / (kind === "swing" ? 1 : f), dir: rnd() < 0.5 ? 1 : -1, fake: (kind === "high" || kind === "low") && rnd() < 0.45, f, spot: Math.floor(rnd() * (g.view.tall ? PEEK_TALL : PEEK.length)) };
+}
+
+// ── 새총 ── 당긴 만큼 반대로 날아감
+export const landing = ([dx, dy]: [number, number], { sling }: View) => ({ x: sling.x - dx * POWER, y: sling.y - dy * POWER });
+export const flight = (p: { x: number; y: number }, { sling }: View) => FLY + Math.hypot(p.x - sling.x, p.y - sling.y) / FLY_FAR;
+// 날아가는 눈덩이 자리와 크기 (위로 살짝 부풀며 멀어질수록 작아짐)
+export function ballAt(b: Ball, u = b.t / b.dur) {
+  const far = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
+  return { x: lerp(b.x0, b.x1, u), y: lerp(b.y0, b.y1, u) - Math.sin(u * Math.PI) * (50 + far * 0.06), r: lerp(40, 20, u) };
+}
+export function clampPull(dx: number, dy: number): [number, number] {
+  const d = Math.hypot(dx, dy), k = d > MAX_PULL ? MAX_PULL / d : 1;
+  return [dx * k, Math.max(0, dy * k)]; // 아래로만 당겨짐
+}
+export function shoot(g: Game, pull: [number, number]) {
+  g.pull = null;
+  if (g.mode !== "play" || g.ball || g.balls <= 0 || Math.hypot(...pull) < MIN_PULL) return;
+  const p = landing(pull, g.view);
+  g.balls--;
+  g.ball = { x0: g.view.sling.x, y0: g.view.sling.y, x1: p.x, y1: p.y, t: 0, dur: flight(p, g.view) };
+}
+
+const FALL = 1.25; // 맞은 산타가 떨어져 사라지기까지
+const set = (g: Game, m: Mode) => { g.mode = m; g.modeT = 0; g.pull = null; };
+
+export function step(g: Game, dt: number, rnd: () => number = Math.random) {
+  if (g.stop > 0) { g.stop -= dt; return; } // 맞는 순간 멈칫 (타격감)
+  g.t += dt; g.modeT += dt;
+  g.ouch = Math.max(0, g.ouch - dt);
+  for (const s of g.splats) s.t += dt;
+  g.splats = g.splats.filter((s) => s.t < 2.2);
+  if (g.fall) { g.fall.t += dt; if (g.mode !== "caught" && g.fall.t > FALL) g.fall = null; }
+  if (g.mode === "caught") return;
+
+  // 산타
+  if (g.act) { g.act.t += dt; if (g.act.t >= g.act.dur) { g.last = g.act.kind; g.act = null; g.wait = 0.3 + rnd() * 0.45; } }
+  else if (!g.fall && (g.wait -= dt) <= 0) g.act = newAct(g, rnd);
+
+  // 눈덩이
+  const b = g.ball;
+  if (b) {
+    b.t += dt;
+    const u = Math.min(1, b.t / b.dur), q = ballAt(b, u);
+    if (u > 0.18 && g.act) { // 날아가는 내내 (새총을 막 떠난 순간만 빼고)
+      const p = pose(g.act, g.view), top = p.y - 88 * p.s, low = Math.min(p.y, p.clip ?? 9999);
+      const r = q.r * 0.8; // 눈덩이 크기만큼 넉넉히
+      if (low - top > 24 && Math.abs(q.x - p.x) < 27 * p.s * SIZE + r && q.y > top - r && q.y < low + r) {
+        g.ball = null; g.hits++;
+        g.fall = { x: p.x, y: Math.min(p.y, p.clip ? p.clip + 20 * p.s : 9999), s: p.s, t: 0, dir: q.x > p.x ? -1 : 1 };
+        g.stop = 0.09;
+        g.last = g.act.kind; g.act = null; g.wait = 0.35;
+        if (g.hits >= NEED) set(g, "caught");
+        return;
+      }
+    }
+    if (u >= 1) {
+      g.ball = null;
+      g.splats.push({ x: b.x1, y: b.y1, t: 0 });
+      if (b.x1 > STAFF.x && b.x1 < STAFF.x + STAFF.w && b.y1 > STAFF.y && b.y1 < STAFF.y + STAFF.h) { g.ouch = 1.6; g.balls = Math.max(0, g.balls - 1); } // 직원이 맞음
+    }
+  }
+  if (g.mode === "play" && !g.ball && g.balls <= 0 && g.hits < NEED) set(g, "fail");
+}

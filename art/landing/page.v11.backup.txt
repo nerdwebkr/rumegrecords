@@ -1,0 +1,13 @@
+import { preload } from "react-dom";
+import LandingRide from "@/components/LandingRide";
+
+// 첫 주소(/) = 랜딩: 선을 그려 썰매 탄 아이들을 루멕 문으로 보내면 라운지(/main)가 켜짐 (2026-11-27 사장님)
+// 사이트 주소로 들어올 때마다 이 화면부터, /main 으로 바로 오면 건너뜀
+// (그 전 2026-10-31 ~ = 바로 /main 으로 보냄 art/landing/page.redirect.backup.txt / 외관 밤 사진 + 미닫이 문 첫 화면은 app/_landing/ 에 보관)
+// 첫 화면 그림은 페이지 머리에 "미리 받기"로 적어 둠 → 화면 코드가 뜨기 전부터 받기 시작 (2026-11-28 "랜딩이 느려": 그 전엔 코드가 뜬 뒤 0.9초쯤 늦게 받기 시작)
+// ⚠ LandingRide.tsx 의 그림 주소(?v= 포함)를 바꾸면 여기도 같이
+const FIRST = ["/images/landing/shop_photo.webp?v=6", "/images/landing/mapo_photo.webp?v=2", "/images/landing/kids.webp?v=2", "/images/landing/ginkgo1.webp?v=2", "/images/landing/ginkgo2.webp?v=2"];
+export default function Home() {
+  for (const src of FIRST) preload(src, { as: "image", fetchPriority: "high" });
+  return <LandingRide />;
+}

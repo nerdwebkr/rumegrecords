@@ -1,0 +1,90 @@
+/* ── 포커 (PokerWin.tsx, 2026-12-04 사장님) ── 창 모양 = win95.module.css
+   배치 = 사장님이 보낸 그림 포커 화면대로: 위 무대(호스트 크게 · 왼쪽 위 배당표) / 아래 초록 판(왼쪽 줄 + 카드 두 줄 사이 큰 단추)
+   바탕화면 칸(.inScreenGame, 크기 기준) 안에 들어가게 카드 폭 --cw 를 칸 너비·높이(cqw·cqh)에 맞춤 */
+.win {
+  --cw: clamp(34px, min(calc((100cqw - 34px) / 6.2), calc((100cqh - 112px) / 5.45)), 76px); /* 카드 폭 (높이 = 폭 × 4/3) */
+  max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
+}
+.table { display: flex; flex-direction: column; margin-top: 2px; background: #000; color: #fff; }
+
+/* 위 무대: 어두운 바탕 가운데 호스트 사진 */
+.stage {
+  position: relative; height: calc(var(--cw) * 2.1); overflow: hidden;
+  background: radial-gradient(ellipse at 50% 110%, #5a2f6e, #2a1838 60%, #140b1e);
+}
+.host { display: block; height: 100%; aspect-ratio: 3 / 4; margin: 0 auto; object-fit: cover; }
+/* 배당표 = 왼쪽 위, 줄마다 작은 칸 5개(같은 그림 묶음 모양) + 배수 */
+.pays {
+  position: absolute; left: 4px; top: 4px; list-style: none; margin: 0; padding: 2px 3px;
+  background: rgba(0, 0, 0, .6); border: 1px solid rgba(255, 255, 255, .55); border-radius: 3px;
+  font-size: max(10px, calc(var(--cw) * .15)); line-height: 1;
+}
+.pays li { display: flex; align-items: center; gap: 4px; padding: 1px 2px; }
+.pays b { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; color: #ffd65a; }
+.minis { display: flex; gap: 1px; }
+.minis i { width: max(6px, calc(var(--cw) * .1)); aspect-ratio: 3 / 4; border-radius: 1px; background: rgba(255, 255, 255, .2); }
+.minis i[data-k="A"] { background: #ffd65a; }
+.minis i[data-k="B"] { background: #fff; }
+.payNow { outline: 1px dashed rgba(255, 214, 90, .9); }           /* 지금 내 패 */
+.payOn { background: #ffd65a; } .payOn b { color: #000; }          /* 이긴 족보 */
+.payOn .minis i[data-k="A"] { background: #b3261e; }
+
+/* 호스트 말 한 줄 (무대 아래 검은 띠) */
+.say { margin: 0; padding: 3px 8px; min-height: 1.35em; background: #000; color: #fff; font-size: 12px; line-height: 1.35; text-align: center; word-break: keep-all; }
+
+/* 아래 초록 판 */
+.board {
+  display: flex; gap: calc(var(--cw) * .14); padding: 8px 8px 12px;
+  background: radial-gradient(ellipse at 50% 40%, #2f8a4c, #1c5e33 70%, #154a28);
+}
+/* 왼쪽 줄: 코인 · BET! · 센 그림 순서 */
+.side { flex: none; width: calc(var(--cw) * .62); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.coin { display: flex; align-items: center; gap: 3px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+.coin i { width: 11px; height: 11px; border-radius: 50%; background: #ffd65a; box-shadow: inset 0 0 0 1px #a8741a; }
+.bet {
+  display: flex; flex-direction: column; align-items: center; width: 100%; padding: 3px 0 2px; border: 2px solid #7a4a00; border-radius: 6px;
+  background: #ffd65a; color: #b3261e; font-family: inherit; font-weight: 800; font-size: max(10px, calc(var(--cw) * .16)); line-height: 1.05; cursor: pointer; box-shadow: 0 2px 0 #7a4a00;
+}
+.bet small { font-size: 11px; color: #000; font-variant-numeric: tabular-nums; }
+.bet:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #7a4a00; }
+.bet:disabled { cursor: default; opacity: .6; }
+.order { list-style: none; margin: 0; padding: 3px; display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid #000; border-radius: 6px; }
+.order img { display: block; width: calc(var(--cw) * .38); aspect-ratio: 3 / 4; object-fit: cover; border-radius: 2px; }
+
+/* 오른쪽: 호스트 카드 · 큰 단추 · 내 카드 */
+.cards { display: flex; flex-direction: column; align-items: center; gap: calc(var(--cw) * .12); }
+.big {
+  width: calc(var(--cw) * 3.2); height: max(26px, calc(var(--cw) * .44)); border: 2px solid #5a4a1a; border-radius: 6px;
+  background: #f6efc4; color: #222; font-family: inherit; font-weight: 700; font-size: max(13px, calc(var(--cw) * .2)); cursor: pointer; box-shadow: 0 2px 0 #5a4a1a;
+}
+.big:active { transform: translateY(1px); box-shadow: 0 1px 0 #5a4a1a; }
+.big:focus-visible, .bet:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+.cards > .row:last-child { margin-top: calc(var(--cw) * .1); } /* HOLD 로 올라온 카드가 단추에 안 닿게 */
+
+/* 카드 줄 */
+.row { display: flex; gap: calc(var(--cw) * .1); }
+.card {
+  position: relative; display: block; width: var(--cw); aspect-ratio: 3 / 4; padding: 3px; border: 1px solid #000; border-radius: 5px;
+  background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .35); transition: transform .15s ease;
+}
+button.card { cursor: pointer; font: inherit; }
+button.card:disabled { cursor: default; }
+.photo { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+.num { position: absolute; left: 1px; top: 1px; min-width: 15px; padding: 0 3px; border-radius: 3px 0 4px 0; background: #000080; color: #fff; font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
+/* 뒷면 = 진한 빨강 + 흰 마름모 무늬 */
+.back {
+  display: block; width: 100%; height: 100%; border-radius: 3px;
+  background: repeating-linear-gradient(45deg, #b3261e 0 4px, #8e1b15 4px 8px), #b3261e;
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #8e1b15;
+}
+.held { transform: translateY(calc(var(--cw) * -.14)); box-shadow: 0 0 0 2px #ffd65a, 0 4px 8px rgba(0, 0, 0, .45); }
+.holdTag { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); padding: 0 5px; border: 1px solid #000; background: #ffd65a; color: #000; font-size: 10px; font-weight: 700; line-height: 14px; }
+.win8 { box-shadow: 0 0 0 2px #ffd65a, 0 0 12px #ffd65a; } /* 족보를 이룬 카드 */
+
+/* 나눠 주기 · 뒤집기 */
+.deal { animation: dealIn .28s cubic-bezier(.2, .9, .3, 1.1) both; }
+@keyframes dealIn { from { transform: translateY(-30px) scale(.8); opacity: 0; } }
+.held.deal { animation: none; }
+.flip { animation: flipIn .35s ease both; }
+@keyframes flipIn { from { transform: rotateY(90deg); } }
+@media (prefers-reduced-motion: reduce) { .deal, .flip { animation: none; } }

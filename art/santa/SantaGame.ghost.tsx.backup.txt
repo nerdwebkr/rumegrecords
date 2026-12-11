@@ -1,0 +1,254 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import NavButtons from "./NavButtons";
+import { uiFont } from "./fonts";
+import { MONTHS } from "./monthData";
+import { STAFF, moveBy, newDodge, step as stepDodge } from "./santaDodge";
+import { circle, makeDrawer, staffFaces, ufoCard } from "./santaDraw";
+import styles from "./SantaGame.module.css";
+
+// ── 산타 게임 (바 선물 상자 누르면 바 위에 작은 창으로 열림, hash #santa) ── 2026-11-26 사장님
+// 캐릭터 생성(작은 창: 동그란 사진 칸, 촬영하면 바로 게임) → 우주 구조: 내 UFO로 별을 피하며 떠다니는 1~4호기를 태우고 오른쪽 위 지구로 가면 성공
+//   → 바로 기프티콘(직원의 특별 랜덤 바이츠)이 튀어나옴 → 직원에게 보여 줌. 별에 맞으면 다시 (2026-11-27)
+// (그 전 = 코인 미로 + 닷지 두 게임·게임 고르기·원판 위 졸라맨 생성 창 art/santa/*.withmaze.*, 산타 선물 상자 장면 *.twogame.*, 짝 맞추기 *.cards.*, 깜빡 *.blink.* …)
+// 화면 = 졸라맨답게 아주 단순하게: 크림색 바탕 + 먹선. 게임 판만 우주
+// 셀카는 이 창이 열려 있는 동안 메모리에만 있음 (서버·저장소에 안 올림, 창을 닫으면 사라짐). 카메라를 못 쓰면 게임을 못 함 (사장님: 셀카만)
+// 하루(한국 시간 새벽 5시~다음 날 새벽 5시)에 한 번. 새벽 5시가 지나면 쿠폰이 사라지고 다시 할 수 있음 (2026-11-25 사장님)
+// 게임 규칙·숫자 = santaDodge.ts / 그림·1~4호기 사진 = santaDraw.ts / 쿠폰 내용 = 아래 SPECIAL (이달의 바이츠 = monthData.ts, 지금 게임에선 안 씀)
+// 기억 = 이 폰·이 브라우저에만 (localStorage rumegSanta) : 서버·DB 는 안 씀
+
+type Kind = "month" | "special"; // 이달의 바이츠 · 직원의 특별 랜덤 바이츠
+type Save = { day: string; no?: string; used?: string; kind?: Kind }; // 날짜 · 쿠폰 번호(선물 받으면 생김) · 직원이 확인한 시각 · 어느 바이츠
+// 직원의 특별 랜덤 바이츠 (우주 구조 성공) — 사장님이 무엇을 줄지 정하면 이름·사진 바꾸기
+const SPECIAL = { kind: "직원의 특별 랜덤 바이츠", name: "랜덤 바이츠", one: "직원이 골라 드리는 바이츠 1개" }; // 사진 = 내 UFO (돔 안 찍은 얼굴, 새로고침하면 빈 돔)
+type At = { x: number; y: number };
+const KEY = "rumegSanta";
+const TEST = process.env.NODE_ENV === "development"; // 개발 서버(localhost)에서만 true → 시험용 버튼. 배포하면 저절로 false (버튼 안 보임)
+const RESET_HOUR = 5; // 하루가 바뀌는 시각 (한국 시간 새벽 5시)
+
+// 한국 시간 (손님 폰이 어느 나라 시간이든)
+const ymd = (ago = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() - ago * 3600000); // 2026-12-01
+const today = () => ymd(RESET_HOUR); // 게임의 "오늘" = 5시간 전의 날짜 → 새벽 4시 59분까지는 어제
+const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(); // 21:05:09
+
+const until = () => { const [, mm, dd] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() + (24 - RESET_HOUR) * 3600000).split("-"); return `${+mm}월 ${+dd}일 새벽 ${RESET_HOUR}시까지`; }; // 다음 새벽 5시
+const newNo = () => String(10000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90000000)); // 쿠폰 번호 8자리
+
+function load(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
+    if (s?.day === today()) return s; // 어제 것은 버림
+  } catch {}
+  return { day: today() };
+}
+
+export default function SantaGame({ onClose }: { onClose: () => void }) {
+  const [save, setSave] = useState<Save>(load);
+  const [from, setFrom] = useState<At | null>(null); // 방금 받았을 때: 쿠폰이 튀어나오는 자리 (화면 가운데에서 얼마나 떨어졌는지)
+  const [me, setMe] = useState<HTMLCanvasElement | null>(null); // 손님 얼굴 (셀카를 동그랗게 자른 것, 캐릭터 머리에 들어감)
+  const [round, setRound] = useState(0); // 시험용 버튼을 누를 때마다 새로 시작
+  const keepSave = (s: Save) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} setSave(s); };
+
+  // 새벽 5시가 지나면 처음으로 (다른 탭에서 바뀐 것도 맞춤)
+  useEffect(() => {
+    const check = () => setSave((s) => { if (s.day === today()) return s; setFrom(null); return { day: today() }; });
+    const timer = setInterval(check, 1000);
+    const other = (e: StorageEvent) => { if (e.key === KEY) setSave(load()); };
+    window.addEventListener("storage", other);
+    return () => { clearInterval(timer); window.removeEventListener("storage", other); };
+  }, []);
+
+  // 게임에 성공하면 바로 기프티콘 (산타 장면 없음)
+  const got = (kind: Kind) => { setFrom({ x: 0, y: 40 }); keepSave({ day: today(), no: newNo(), kind }); };
+  // 시험용: 하루 한 번 제한 없이 다시 하기 (coupon = 바로 쿠폰). 셀카는 그대로
+  const again = (coupon: boolean) => { setRound((n) => n + 1); if (coupon) got("special"); else { setFrom(null); keepSave({ day: today() }); } };
+
+  const making = !save.no && !me; // 캐릭터 생성 중 = 작은 창
+  return (
+    <div className={`${styles.screen} ${uiFont.className}`}>
+      <div className={`${styles.win} ${making ? styles.compact : ""}`} role="dialog" aria-label="산타 게임">
+        <NavButtons className={styles.back} onExit={onClose} />
+        {!save.no && (me ? <Dodge key={`${round} ${save.day}`} me={me} onWin={() => got("special")} /> : <Selfie onShot={setMe} />)}
+        {save.no && <Gift key={save.no} save={save} from={from} me={me} onUsed={() => keepSave({ ...save, used: clock().slice(0, 5) })} />}
+      </div>
+      {TEST && (
+        <div className={styles.test}>
+          <span>시험용 (배포하면 안 보임)</span>
+          <button type="button" onClick={() => again(false)}>게임 처음부터</button>
+          <button type="button" onClick={() => again(true)}>쿠폰부터</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 1. 캐릭터 생성 ── 작은 창에 동그란 사진 칸 하나 (2026-11-27 사장님 "사진만으로 줄여서" · "UFO로 하지 말고 그냥 동그라미로 사진 촬영만"). 카메라 켜기 → 촬영 → 바로 게임 시작
+// 사진 칸 = 앞 카메라 화면을 거울처럼 동그랗게. 촬영하면 그 얼굴이 게임 속 내 UFO 돔에 들어감
+function Selfie({ onShot }: { onShot: (face: HTMLCanvasElement) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const [on, setOn] = useState(false);       // 카메라 켜짐
+  const [ready, setReady] = useState(false); // 카메라 화면이 나오기 시작함
+  const [err, setErr] = useState("");
+  const stop = () => { stream.current?.getTracks().forEach((tr) => tr.stop()); stream.current = null; };
+  useEffect(() => stop, []); // 창을 닫으면 카메라도 끔
+
+  async function open() {
+    setErr("");
+    if (!navigator.mediaDevices?.getUserMedia) return setErr("이 화면에서는 카메라를 쓸 수 없습니다.");
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
+      setOn(true);
+    } catch (e) {
+      setErr((e as Error).name === "NotAllowedError" ? "카메라를 허용해야 캐릭터를 만들 수 있습니다. 주소창 옆 설정에서 카메라를 허용해 주세요." : "카메라를 켤 수 없습니다.");
+    }
+  }
+  useEffect(() => { const v = video.current; if (on && v && stream.current) { v.srcObject = stream.current; v.play().catch(() => {}); } }, [on]);
+
+  // 촬영: 가운데를 정사각형으로 잘라 거울 방향 동그라미로 → 바로 게임
+  function snap() {
+    const v = video.current!, s = Math.min(v.videoWidth, v.videoHeight);
+    const face = circle(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, undefined, true);
+    stop(); onShot(face);
+  }
+
+  return (
+    <main className={styles.make}>
+      <h1>캐릭터 생성</h1>
+      <p className={styles.small}>사진은 이 기기에서만 쓰이고 저장되지 않습니다.</p>
+      <div className={styles.lens}>
+        {on ? <video ref={video} playsInline muted autoPlay onLoadedData={() => setReady(true)} /> : <span>얼굴</span>}
+      </div>
+      {on ? <button type="button" onClick={snap} disabled={!ready}>촬영</button> : <button type="button" onClick={open}>카메라 켜기</button>}
+      {err && <p className={styles.err}>{err}</p>}
+    </main>
+  );
+}
+
+// 게임 결과 창: 성공이면 "선물 받기", 실패면 "다시 하기"
+function Result({ title, text, win, onWin, onAgain }: { title: string; text: string; win: boolean; onWin: () => void; onAgain: () => void }) {
+  return (
+    <div className={styles.result}>
+      <p className={styles.time}>{title}</p>
+      <p>{text}</p>
+      {win ? <button type="button" onClick={onWin}>선물 받기</button> : <button type="button" onClick={onAgain}>다시 하기</button>}
+    </div>
+  );
+}
+
+// 캔버스를 화면 크기(× 화면 배율)에 맞추고 매 장면 frame(지난 시간, 그림 도구). 그림은 santaDraw.ts
+function useCanvas(frame: (dt: number, draw: ReturnType<typeof makeDrawer>) => void) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fn = useRef(frame);
+  useEffect(() => { fn.current = frame; });
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const d = makeDrawer(ctx);
+    let raf = 0, last = performance.now();
+    const fit = () => { const dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); // 다른 탭에 갔다 와도 한꺼번에 흐르지 않게
+      last = now;
+      if (cv.width) fn.current(dt, d);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+  return ref;
+}
+// ── 2. 우주 구조 ── 내 UFO로 별을 피하며 1~4호기를 태우고(닿으면 빨려 들어옴) 오른쪽 위 지구로 가면 성공. 규칙 = santaDodge.ts
+// 폰 = 화면 아무 데나 대고 끌기(끈 만큼 따라 움직임), 컴퓨터 = 방향키(또는 WASD)를 누르고 있기
+function Dodge({ me, onWin }: { me: HTMLCanvasElement; onWin: () => void }) {
+  const game = useRef(newDodge());
+  const [staff] = useState(staffFaces);
+  const [saved, setSaved] = useState<number[]>([]);          // 구한 직원 (몇 번째인지, 구한 순서대로) → 위에 얼굴로
+  const [end, setEnd] = useState<"hit" | "win" | null>(null); // 끝남: 별에 맞음 · 성공
+  const [started, setStarted] = useState(false);
+  const view = useRef({ s: 1, ox: 0, oy: 0 }), drag = useRef<At | null>(null), keys = useRef(new Set<string>()), clock = useRef(0);
+
+  const ref = useCanvas((dt, d) => {
+    const g = game.current;
+    stepDodge(g, dt); clock.current += dt;
+    if (g.saved.length !== saved.length) setSaved([...g.saved]);
+    if (!started && g.mode !== "ready") setStarted(true);
+    view.current = d.drawDodge(g, me, staff, clock.current);
+    if ((g.mode === "hit" && g.modeT > 0.9) || (g.mode === "win" && g.modeT > 0.4)) if (end === null) setEnd(g.mode as "hit" | "win");
+  });
+
+  // 방향키: 누르고 있는 동안 계속
+  useEffect(() => {
+    const aim = () => { const k = keys.current, g = game.current; g.key = { dx: (k.has("r") ? 1 : 0) - (k.has("l") ? 1 : 0), dy: (k.has("d") ? 1 : 0) - (k.has("u") ? 1 : 0) }; if ((g.key.dx || g.key.dy) && g.mode === "ready") moveBy(g, 0.01, 0); };
+    const name = (e: KeyboardEvent) => ({ ArrowRight: "r", ArrowLeft: "l", ArrowDown: "d", ArrowUp: "u", d: "r", a: "l", s: "d", w: "u" } as Record<string, string>)[e.key.length > 1 ? e.key : e.key.toLowerCase()];
+    const down = (e: KeyboardEvent) => { const n = name(e); if (n) { e.preventDefault(); keys.current.add(n); aim(); } };
+    const up = (e: KeyboardEvent) => { const n = name(e); if (n) { keys.current.delete(n); aim(); } };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, []);
+  // 손가락으로 끌기: 끈 만큼 판 단위로 바꿔서 움직임
+  const move = (e: React.PointerEvent) => {
+    const p = drag.current; if (!p) return;
+    moveBy(game.current, (e.clientX - p.x) / view.current.s * 1.15, (e.clientY - p.y) / view.current.s * 1.15);
+    drag.current = { x: e.clientX, y: e.clientY };
+  };
+  const again = () => { game.current = newDodge(); setEnd(null); setSaved([]); setStarted(false); };
+
+  return (
+    <main className={styles.maze}>
+      <div className={styles.hud} aria-live="polite">
+        <span className={styles.saved}>구한 사람 {saved.map((i) => (staff[i] ? <img key={i} src={staff[i]!.toDataURL()} alt={`${i + 1}호기`} /> : <i key={i}>{i + 1}</i>))}</span>
+      </div>
+      <p className={styles.how}>별을 피해 우주에 떠다니는 루멕 직원들을 구해서 지구로 돌아가주세요.</p>
+      <div className={styles.field} onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+        <canvas ref={ref} aria-label="우주 구조: 별을 피해 1~4호기를 내 UFO에 태우고 지구로 가세요" />
+      </div>
+      {end && (
+        <Result win={end === "win"} title={end === "win" ? "살려주셔서 감사합니다." : "별에 맞았습니다"}
+          text={end === "win" ? "드릴 수 있는 것은 이것 뿐입니다.." : `1~4호기를 모두 태우고 지구로 가면 직원의 특별 랜덤 바이츠를 받습니다. (구한 사람 ${saved.length}/${STAFF})`}
+          onWin={onWin} onAgain={again} />
+      )}
+    </main>
+  );
+}
+
+// ── 3. 기프티콘 ── from = 방금 받았으면 가운데에서 튀어나옴, 새로고침이면 바로 보임
+// 쿠폰에 나오는 것 = monthData.ts 맨 위 달의 바이츠 (새 달 기사를 올리면 저절로 바뀜)
+function Gift({ save, from, me, onUsed }: { save: Save; from: { x: number; y: number } | null; me: HTMLCanvasElement | null; onUsed: () => void }) {
+  const [ufoPic] = useState(() => ufoCard(me)); // 특별 바이츠 쿠폰 사진 = 내 UFO
+  const [now, setNow] = useState(clock);       // 움직이는 시계 = 캡처한 사진이 아니라는 표시
+  const [asking, setAsking] = useState(false); // "직원 확인"을 한 번 누른 상태
+  useEffect(() => { const timer = setInterval(() => setNow(clock()), 500); return () => clearInterval(timer); }, []);
+
+  const { bite, month } = MONTHS[0], no = save.no ?? "", sp = save.kind === "special";
+  const c = sp ? { ...SPECIAL, photo: ufoPic } : { kind: `${Number(month.slice(5))}월의 바이츠`, name: bite.name, one: "교환권 1개", photo: bite.photo }; // 쿠폰에 적을 것
+  return (
+    <main className={`${styles.gift} ${uiFont.className} ${from ? styles.opening : ""}`} style={from ? { "--fx": `${from.x}px`, "--fy": `${from.y}px` } as React.CSSProperties : undefined}>
+      <div className={`${styles.con} ${save.used ? styles.usedCon : ""}`}>
+        <img className={`${styles.photo} ${sp ? styles.special : ""}`} src={c.photo} alt={c.name} />
+        <div className={styles.info}>
+          <img className={styles.logo} src="/images/logo.webp?v=1" alt="Rumeg records" width={1000} height={643} />
+          <p className={styles.kind}>{c.kind}</p>
+          <h1>{c.name}</h1>
+          <p className={styles.one}>{c.one}</p>
+        </div>
+        <dl className={styles.rows}>
+          <div><dt>쓰는 곳</dt><dd>루멕 매장</dd></div>
+          <div><dt>유효 기간</dt><dd>{until()}</dd></div>
+          <div><dt>쿠폰 번호</dt><dd>{no.slice(0, 4)} {no.slice(4)}</dd></div>
+          <div><dt>지금 시각</dt><dd className={styles.clock}>{now}</dd></div>
+        </dl>
+        {save.used && <span className={styles.stamp}>사용 완료<br />{save.used}</span>}
+      </div>
+      <div className={styles.foot}>
+        {!save.used && (asking
+          ? <div className={styles.ask}><p>직원만 눌러 주세요. 사용 완료로 바꿀까요?</p><button type="button" onClick={onUsed}>네, 사용 완료</button><button type="button" onClick={() => setAsking(false)}>아니요</button></div>
+          : <><p>이 화면을 직원에게 보여 주세요</p><button type="button" className={styles.staffBtn} onClick={() => setAsking(true)}>직원 확인</button></>)}
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,68 @@
+/* ── 바 선물 상자 이스터에그 (SantaGame.tsx) ── 바 화면 위에 작게 뜨는 창 (뒤에 바가 보임)
+   2026-11-26 사장님 "졸라맨답게 굉장히 심플하게": 크림색 바탕 + 먹선 테두리, 장식 없음 (그 전 판타지풍 = art/santa/*.fantasymake.*)
+   2026-11-28: 캐릭터 생성·편지 봉투 쿠폰 뺌 → 우주 유영 + 깜짝 선물 쿠폰 창 (그 전 CSS = art/santa/SantaGame.module.ufo.css.backup.txt) */
+.screen { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(30, 25, 20, .3); color: #1f1b18; word-break: keep-all; }
+.win { position: relative; width: min(500px, 100%, calc(100dvh - 90px)); overflow: hidden auto; /* 판이 정사각형이라 높이는 내용만큼 (2026-11-28) */ background: #fdf9f3; border: 2.5px solid #1f1b18; border-radius: 6px; box-shadow: 0 12px 36px rgba(30, 25, 20, .25); } /* 모서리 2026-12-02 사장님 "좀 더 각지게" (그 전 14px) */
+.back { position: absolute; top: 6px; left: 6px; z-index: 6; color: #1f1b18; } /* 홈 · ← 자리와 색 (모양은 NavButtons.module.css) */
+:is(.screen, .embed) p { font-size: 15px; line-height: 1.6; } /* .embed = 작업대 95 창 안 우주 유영 (2026-12-04) */
+:is(.screen, .embed) button { font: inherit; }
+
+/* 우주 유영: 위 = 홈·← 자리, 아래 = 정사각형 우주 판 (게임 설명은 2026-11-28 뺌) */
+.maze { position: relative; padding: 52px 8px 8px; user-select: none; -webkit-user-select: none; }
+.field { aspect-ratio: 1 / 1; touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+.field canvas { display: block; width: 100%; height: 100%; }
+
+/* ── 결과 창 (2026-12-01 사장님 "기록 세우기 + 닉네임 + 순위") ── 맞으면 게임 판 위에 덮음: 내 기록 · 닉네임 등록 · 순위표 · 다시 하기
+   그 전 = 30초 버티면 "직원의 특별 선물 쿠폰" 창 (CSS = art/santa/SantaGame.module.coupon.css.backup.txt) */
+.result { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 52px 14px 14px; background: rgba(11, 16, 38, .55); animation: resIn .25s ease both; }
+@keyframes resIn { from { opacity: 0; } }
+.card { position: relative; width: min(340px, 100%); max-height: 100%; overflow-y: auto; padding: 18px 18px 16px; border: 2.5px solid #1f1b18; border-radius: 12px; background: #fdf9f3; text-align: center; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+:is(.screen, .embed) .card p { line-height: 1.4; }
+:is(.screen, .embed) .rLabel { font-size: 13px; color: #8a8378; }
+:is(.screen, .embed) .rScore { margin-top: 2px; font-size: 34px; color: #b9554c; font-variant-numeric: tabular-nums; }
+.rForm { display: flex; gap: 6px; margin-top: 12px; }
+.rForm input { flex: 1; min-width: 0; padding: 9px 12px; border: 2px solid #1f1b18; border-radius: 999px; background: #fff; font: inherit; font-size: 15px; color: #1f1b18; outline: none; }
+.rForm input:focus { border-color: #b9554c; }
+.rForm button { flex: none; padding: 9px 14px; border: 2px solid #1f1b18; border-radius: 999px; background: #1f1b18; color: #fffaf0; font-size: 14px !important; cursor: pointer; }
+.rForm button:disabled { opacity: .6; cursor: default; }
+:is(.screen, .embed) .rDone { margin-top: 12px; font-size: 14px; color: #3a352e; }
+:is(.screen, .embed) .rMsg { margin-top: 8px; font-size: 13px; color: #b9554c; }
+/* 순위표: 등수 · 닉네임 · 기록, 내 닉네임 줄은 연한 주황 */
+:is(.screen, .embed) .rHead { margin-top: 16px; padding-bottom: 6px; border-bottom: 2px solid #1f1b18; font-size: 14px; text-align: left; }
+.rank { list-style: none; margin: 0; padding: 0; text-align: left; font-size: 14px; }
+.rank li { display: flex; align-items: baseline; gap: 10px; padding: 6px 4px; border-bottom: 1px solid #e6dfd2; }
+.rank b { flex: none; width: 22px; text-align: right; color: #8a8378; font-weight: inherit; font-variant-numeric: tabular-nums; }
+.rank li:nth-child(-n + 3) b { color: #b9554c; } /* 1~3등 */
+.rank span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; color: #3a352e; }
+.rank .rankMe { background: #fbe9dc; }
+.rank .rankGap { margin-top: 10px; border-top: 1px dashed #b8ab94; } /* 10등 밖 내 등수 */
+.rank .rankGap b { color: #8a8378; width: auto; min-width: 22px; }
+:is(.screen, .embed) .rEmpty { padding: 14px 0; font-size: 13px; color: #8a8378; }
+/* 다시 하기 · 게임 종료 나란히 (2026-12-01 사장님 "게임 종료 버튼도") */
+.btns { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.again { padding: 9px 26px; border: 2px solid #1f1b18; border-radius: 999px; background: #ebe7df; color: #1f1b18; font-size: 15px !important; cursor: pointer; }
+.again:hover, .again:focus-visible { background: #1f1b18; color: #fffaf0; outline: none; }
+.quit { padding: 9px 22px; border: 2px solid #1f1b18; border-radius: 999px; background: none; color: #1f1b18; font-size: 15px !important; cursor: pointer; }
+.quit:hover, .quit:focus-visible { background: #ebe7df; outline: none; }
+
+/* 오른쪽 위 트로피 = 순위 보기 (홈·← 반대편, 같은 먹선 아이콘 느낌, 2026-12-01 사장님) → 순위표 창 (✕ 오른쪽 위) */
+.trophy { position: absolute; top: 8px; right: 10px; z-index: 6; width: 40px; height: 40px; padding: 7px; border: none; border-radius: 50%; background: none; color: #1f1b18; cursor: pointer; }
+.trophy svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.trophy:hover, .trophy:focus-visible { background: #ebe7df; color: #b9554c; outline: none; }
+.cardX { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%; background: none; color: #5c564d; font-size: 15px !important; cursor: pointer; }
+.cardX:hover { background: #ebe7df; color: #1f1b18; }
+/* 트로피 창 닉네임 찾기 칸 (2026-12-01 사장님) — 결과 창 등록 칸과 같은 모양, ✕ 아래로 */
+.rForm.findForm { margin-top: 26px; }
+.findForm input { padding: 8px 12px; font-size: 14px; }
+.findForm button { padding: 8px 14px; }
+@media (prefers-reduced-motion: reduce) { .result { animation: none; } }
+
+/* ── 작업대 바탕화면 Start 메뉴 → 우주 유영 95 창 (SpaceWin, 2026-12-04 사장님) ──
+   창 = 바탕화면 칸(.inScreenGame, 크기 기준) 안에 정사각형 판이 들어가게: 너비 = 칸 너비 · 칸 높이에서 제목·메뉴 줄 뺀 것 중 작은 쪽 */
+.spaceWin { width: min(440px, 100cqw - 8px, 100cqh - 52px); }
+.embed { position: relative; margin-top: 2px; padding: 2px; background: #0b1026; color: #1f1b18; word-break: keep-all; }
+.maze.mazeBare { padding: 0; }
+.embed .result { padding: 10px; }
+.embed .card { padding: 14px 14px 12px; }
+.embed .rScore { font-size: 28px; }

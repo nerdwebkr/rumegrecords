@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: Pen; src: url(node_modules/@fontsource/nanum-pen-script/files/nanum-pen-script-korean-400-normal.woff2); unicode-range: U+AC00-D7A3, U+3130-318F; }
+  @font-face { font-family: Pen; src: url(node_modules/@fontsource/nanum-pen-script/files/nanum-pen-script-latin-400-normal.woff2); }
+  body { margin: 0; background: transparent; }
+  svg { display: block; }
+  text { font-family: Pen, cursive; fill: #2a2420; }
+</style>
+<script src="node_modules/roughjs/bundled/rough.js"></script>
+</head><body>
+<svg id="svg" width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// ─────────────────────────────────────────────
+// 공용 도구
+// ─────────────────────────────────────────────
+const INK = '#2a2420';
+const C = {                       // 루멕 톤: 따뜻한 종이 + 앰버/테라코타 포인트
+  paper: '#f4ecdc', amber: '#d9953f', honey: '#e8b75a', terra: '#b5573a', green: '#6f8a57',
+  brown: '#7a4a2a', cream: '#f7e6c4', red: '#c8433a', black: '#2a2420', grey: '#9a8f80', blue: '#6d8aa6',
+};
+const svg = document.getElementById('svg');
+const rc = rough.svg(svg);
+const NS = 'http://www.w3.org/2000/svg';
+let seed = 7;
+const base = () => ({ stroke: INK, strokeWidth: 2.6, roughness: 1.3, bowing: 1.1, seed: seed++ });
+
+// 요소 그룹: id를 붙여서 나중에 요소별 PNG로 뽑을 수 있게
+function group(id) { const g = document.createElementNS(NS, 'g'); g.id = id; svg.appendChild(g); return g; }
+const add = (g, node) => (g.appendChild(node), node);
+const line = (g, x1, y1, x2, y2, o = {}) => add(g, rc.line(x1, y1, x2, y2, { ...base(), ...o }));
+const rect = (g, x, y, w, h, o = {}) => add(g, rc.rectangle(x, y, w, h, { ...base(), ...o }));
+const ell  = (g, cx, cy, w, h, o = {}) => add(g, rc.ellipse(cx, cy, w, h, { ...base(), ...o }));
+const poly = (g, pts, o = {}) => add(g, rc.polygon(pts, { ...base(), ...o }));
+const path = (g, d, o = {}) => add(g, rc.path(d, { ...base(), ...o }));
+const hatch = (fill, gap = 7, angle = -41) => ({ fill, fillStyle: 'hachure', hachureGap: gap, fillWeight: 1.6, hachureAngle: angle });
+const solid = (fill) => ({ fill, fillStyle: 'solid' });
+function text(g, x, y, s, size, o = {}) {
+  const t = document.createElementNS(NS, 'text');
+  t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('font-size', size);
+  t.setAttribute('text-anchor', o.anchor || 'middle');
+  if (o.rotate) t.setAttribute('transform', `rotate(${o.rotate} ${x} ${y})`);
+  if (o.spacing) t.setAttribute('letter-spacing', o.spacing);
+  if (o.fill) t.setAttribute('style', `fill:${o.fill}`);
+  t.textContent = s; return add(g, t);
+}
+
+// 병 하나: x=가운데, base=바닥 y
+function bottle(g, x, baseY, w, h, neckW, neckH, color, shape = 'shoulder') {
+  const bodyTop = baseY - h, l = x - w / 2, r = x + w / 2;
+  if (shape === 'round') {        // 둥근 어깨
+    path(g, `M${l} ${baseY} L${l} ${bodyTop + w * .45} Q${l} ${bodyTop} ${x - neckW / 2} ${bodyTop - 4} L${x - neckW / 2} ${bodyTop - neckH} L${x + neckW / 2} ${bodyTop - neckH} L${x + neckW / 2} ${bodyTop - 4} Q${r} ${bodyTop} ${r} ${bodyTop + w * .45} L${r} ${baseY} Z`, hatch(color, 6));
+  } else if (shape === 'dome') {  // 스케치 오른쪽 선반의 아치형 병
+    path(g, `M${l} ${baseY} L${l} ${bodyTop + w * .5} Q${l} ${bodyTop - w * .15} ${x} ${bodyTop - w * .2} Q${r} ${bodyTop - w * .15} ${r} ${bodyTop + w * .5} L${r} ${baseY} Z`, hatch(color, 6));
+    rect(g, x - neckW / 2, bodyTop - w * .2 - neckH, neckW, neckH, solid(INK));
+  } else {                        // 각진 어깨 (위스키)
+    poly(g, [[l, baseY], [l, bodyTop + 10], [x - neckW / 2, bodyTop - 8], [x - neckW / 2, bodyTop - neckH], [x + neckW / 2, bodyTop - neckH], [x + neckW / 2, bodyTop - 8], [r, bodyTop + 10], [r, baseY]], hatch(color, 6));
+  }
+  rect(g, l + 5, baseY - h * .55, w - 10, h * .28, solid(C.cream)); // 라벨
+}
+
+// 티셔츠 + 옷걸이
+function tshirt(g, cx, top, w, h, color, logo) {
+  const L = cx - w / 2, R = cx + w / 2;
+  path(g, `M${cx - 6} ${top - 58} q0 -22 18 -22 q18 0 14 20`, { strokeWidth: 2.4 });               // 걸이 고리
+  poly(g, [[cx, top - 38], [L + 25, top + 4], [R - 25, top + 4]], { strokeWidth: 2.2 });              // 옷걸이 삼각형
+  line(g, cx + 6, top - 40, cx, top - 38, { strokeWidth: 2.2 });
+  poly(g, [[cx - 28, top], [L, top + 14], [L - 48, top + 68], [L - 18, top + 92], [L + 12, top + 72],
+    [L + 12, top + h], [R - 12, top + h], [R - 12, top + 72], [R + 18, top + 92], [R + 48, top + 68], [R, top + 14], [cx + 28, top]],
+    color === 'white' ? solid('#fbf6ec') : hatch(color, 6, 60));
+  path(g, `M${cx - 28} ${top} Q${cx} ${top + 26} ${cx + 28} ${top}`, { strokeWidth: 2.2 });           // 목 라인
+  if (logo) text(g, cx, top + 105, 'R', 58, { fill: C.terra });
+}
+
+// ─────────────────────────────────────────────
+// 장면 1: 라운지 (소파·액자·사람·굿즈)  = 스케치 2번
+// ─────────────────────────────────────────────
+function lounge() {
+  const room = group('room');
+  line(room, 0, 44, 1860, 38, { strokeWidth: 3 });              // 천장선
+  line(room, 0, 1000, 1860, 1004, { strokeWidth: 2.4 });        // 걸레받이
+  line(room, 1150, 36, 1146, 1004, { strokeWidth: 3 });         // 가게/굿즈 구역 칸막이
+  line(room, 1162, 40, 1158, 1004, { strokeWidth: 1.4, roughness: 2 });
+
+  // 스탠드 조명
+  const lamp = group('el-lamp');
+  ell(lamp, 122, 470, 360, 260, { stroke: 'none', ...solid('rgba(232,183,90,.18)') });   // 불빛 번짐
+  poly(lamp, [[70, 300], [178, 300], [220, 455], [26, 455]], hatch(C.honey, 7, 70));
+  line(lamp, 120, 455, 124, 972, { strokeWidth: 3.2 });
+  line(lamp, 132, 455, 136, 972, { strokeWidth: 1.6 });
+  ell(lamp, 128, 982, 120, 26, solid(C.black));
+
+  // 큰 RUMEG 액자 (소파 위)
+  const big = group('el-rumeg-frame');
+  rect(big, 250, 190, 230, 270, solid('#fbf6ec'));
+  rect(big, 266, 206, 198, 238, { strokeWidth: 1.6 });
+  ell(big, 365, 318, 150, 150, solid(C.black));                 // 액자 속 레코드판
+  ell(big, 365, 318, 100, 100, { stroke: '#6b5d52', strokeWidth: 1.2 });
+  ell(big, 365, 318, 46, 46, solid(C.terra));
+  ell(big, 365, 318, 8, 8, solid(C.paper));
+  text(big, 365, 532, 'RUMEG', 72, { spacing: 6 });
+
+  // 소파 → 방명록
+  const sofa = group('el-sofa'); sofa.setAttribute('transform','translate(178 0) scale(0.83 1)');
+  path(sofa, 'M40 790 L40 640 Q40 600 90 600 L470 600 Q520 600 520 640 L520 790 Z', hatch(C.terra, 8));
+  rect(sofa, 36, 790, 490, 90, hatch(C.terra, 8, -60));
+  path(sofa, 'M0 900 L0 720 Q0 680 40 690 Q70 700 70 740 L70 900 Z', hatch(C.terra, 8, 30));
+  path(sofa, 'M490 900 L490 740 Q490 700 525 692 Q560 684 560 724 L560 900 Z', hatch(C.terra, 8, 30));
+  line(sofa, 0, 900, 560, 902, { strokeWidth: 3 });
+  line(sofa, 30, 902, 26, 950); line(sofa, 530, 902, 536, 950);
+  line(sofa, 280, 606, 282, 788, { strokeWidth: 1.4 });           // 쿠션 이음
+  path(sofa, 'M110 668 q70 -40 130 6 q-20 60 -70 70 q-60 -8 -60 -76 Z', solid('#fbf6ec'));   // 쿠션
+  // 소파 위 펼친 방명록
+  poly(sofa, [[300, 800], [390, 780], [392, 830], [302, 848]], solid('#fffaf0'));
+  poly(sofa, [[390, 780], [478, 796], [476, 846], [392, 830]], solid('#fffaf0'));
+  for (let i = 0; i < 3; i++) { line(sofa, 314, 806 + i * 12, 378, 792 + i * 12, { strokeWidth: 1 }); line(sofa, 402, 794 + i * 12, 464, 806 + i * 12, { strokeWidth: 1 }); }
+  path(sofa, 'M455 770 L500 812', { strokeWidth: 2.4, stroke: C.brown });                  // 펜
+
+  // 편지 액자
+  const letters = group('el-letters');
+  rect(letters, 575, 78, 170, 205, solid('#fbf6ec'));
+  rect(letters, 588, 92, 144, 177, { strokeWidth: 1.4 });
+  poly(letters, [[610, 150], [710, 150], [710, 215], [610, 215]], solid(C.cream));          // 봉투
+  path(letters, 'M610 150 L660 188 L710 150', { strokeWidth: 2 });
+  ell(letters, 660, 190, 16, 16, solid(C.red));                                             // 실링
+  text(letters, 660, 256, '편지', 44);
+
+  // 앨범(사진첩) 액자
+  const album = group('el-album');
+  rect(album, 855, 88, 170, 195, solid('#fbf6ec'));
+  rect(album, 868, 101, 144, 169, { strokeWidth: 1.4 });
+  rect(album, 880, 118, 62, 72, solid('#fffaf0'), ); rect(album, 887, 125, 48, 44, hatch(C.amber, 5));
+  rect(album, 935, 128, 62, 72, { ...solid('#fffaf0') }); rect(album, 942, 135, 48, 44, hatch(C.blue, 5, 40));
+  text(album, 940, 250, '앨범', 44);
+
+  // 작은 액자 (칵테일 그림)
+  const small = group('el-frame-small');
+  rect(small, 538, 412, 96, 168, solid('#fbf6ec'));
+  rect(small, 548, 422, 76, 148, { strokeWidth: 1.2 });
+  poly(small, [[562, 460], [610, 460], [586, 500]], hatch(C.honey, 5));
+  line(small, 586, 500, 586, 540); line(small, 568, 542, 604, 542);
+  ell(small, 604, 462, 12, 12, solid(C.red));
+
+  // 중간 액자 (언덕 풍경)
+  const mid = group('el-frame-mid');
+  rect(mid, 668, 346, 158, 196, solid('#fbf6ec'));
+  rect(mid, 680, 358, 134, 172, { strokeWidth: 1.2 });
+  path(mid, 'M680 480 Q720 430 760 470 Q790 440 814 462 L814 530 L680 530 Z', hatch(C.green, 6));
+  ell(mid, 780, 400, 30, 30, solid(C.honey));
+
+  // Instagram 액자
+  const insta = group('el-instagram');
+  rect(insta, 948, 346, 166, 232, solid('#fbf6ec'));
+  rect(insta, 960, 358, 142, 208, { strokeWidth: 1.4 });
+  rect(insta, 990, 385, 82, 54, solid(C.black));                                            // 필름카메라
+  rect(insta, 1000, 377, 22, 10, solid(C.black));
+  ell(insta, 1031, 413, 34, 34, solid('#6b5d52')); ell(insta, 1031, 413, 16, 16, solid(C.paper));
+  text(insta, 1031, 492, 'Insta', 46);
+  text(insta, 1031, 540, 'gram', 46);
+
+  // 사람 (모자 쓴 손님)
+  const person = group('el-person');
+  poly(person, [[790, 668], [948, 668], [968, 838], [772, 838]], hatch('#8a9a78', 7, 60));   // 티셔츠
+  poly(person, [[790, 668], [752, 760], [782, 772], [800, 720]], hatch('#8a9a78', 7, 60));
+  poly(person, [[948, 668], [986, 760], [956, 772], [938, 720]], hatch('#8a9a78', 7, 60));
+  path(person, 'M770 772 Q772 820 800 850', { strokeWidth: 2.4 });                           // 팔 (주머니로)
+  path(person, 'M970 772 Q966 820 938 850', { strokeWidth: 2.4 });
+  poly(person, [[776, 836], [760, 994], [856, 994], [870, 890], [884, 994], [980, 994], [964, 836]], hatch('#3d3a44', 8, -60)); // 와이드 팬츠
+  ell(person, 806, 1004, 92, 24, solid(C.black)); ell(person, 934, 1004, 92, 24, solid(C.black));
+  ell(person, 869, 606, 124, 128, solid('#f3dcc0'));                                         // 얼굴
+  path(person, 'M806 590 Q808 520 870 520 Q934 520 934 590 Z', solid(C.black));             // 모자
+  path(person, 'M800 588 Q880 604 962 578', { strokeWidth: 3.4 });                           // 챙
+  ell(person, 848, 612, 8, 10, solid(INK)); ell(person, 890, 612, 8, 10, solid(INK));
+  path(person, 'M852 640 Q870 654 888 640', { strokeWidth: 2.2 });
+
+  // 굿즈: 옷걸이 봉 + 티셔츠 두 장
+  const hanger = group('el-hanger');
+  line(hanger, 1230, 120, 1790, 116, { strokeWidth: 3.4 });
+  line(hanger, 1230, 120, 1224, 42); line(hanger, 1790, 116, 1796, 40);
+  tshirt(hanger, 1370, 196, 160, 160, 'white', true);
+  tshirt(hanger, 1640, 196, 160, 160, C.black, false);
+
+  // LP장
+  const lp = group('el-lpshelf'); lp.setAttribute('transform','translate(0 30)');
+  rect(lp, 1510, 370, 330, 250, solid('#e9dcc3'));
+  line(lp, 1620, 370, 1622, 620); line(lp, 1730, 370, 1728, 620); line(lp, 1510, 495, 1840, 497);
+  const spine = [C.black, C.terra, C.amber, C.black, C.blue, C.green, C.black, C.red];
+  let k = 0;
+  for (const [cx0, cy0] of [[1510, 370], [1620, 370], [1730, 370], [1510, 495], [1620, 495], [1730, 495]]) {
+    for (let i = 0; i < 6; i++) {
+      const x = cx0 + 14 + i * 15, tilt = (i % 3) * 3;
+      poly(lp, [[x, cy0 + 118], [x + 9, cy0 + 118], [x + 9 + tilt, cy0 + 14], [x + tilt, cy0 + 14]], { ...solid(spine[(k++) % spine.length]), strokeWidth: 1.2, roughness: .8 });
+    }
+  }
+  // LP장 아래 선반
+  line(lp, 1470, 640, 1860, 636, { strokeWidth: 3 }); line(lp, 1470, 760, 1860, 756, { strokeWidth: 3 });
+  line(lp, 1610, 640, 1612, 740); line(lp, 1760, 636, 1758, 740);
+  line(lp, 1610, 760, 1612, 870); line(lp, 1760, 756, 1758, 870);
+  rect(lp, 1500, 668, 80, 72, hatch(C.amber, 6)); rect(lp, 1640, 690, 90, 50, hatch(C.brown, 6, 30));
+
+  // 오른쪽 벽/문틀 + 고리
+  const door = group('room-door');
+  line(door, 1856, 40, 1852, 1004, { strokeWidth: 3 }); line(door, 1880, 40, 1876, 1004, { strokeWidth: 1.6 });
+  path(door, 'M1842 300 q18 -30 30 0 q-6 22 -26 14', { strokeWidth: 2.6 });
+
+  // → 다음 화면(바) 화살표
+  const next = group('el-next');
+  path(next, 'M1886 560 L1912 560 M1886 576 L1912 576 M1900 548 L1918 568 L1900 588', { strokeWidth: 3 });
+}
+
+// ─────────────────────────────────────────────
+// 장면 2: 바 (커피머신·술 선반·디저트·바이닐 플레이어) = 스케치 1번
+// ─────────────────────────────────────────────
+function bar() {
+  const room = group('room');
+  line(room, 0, 40, 1920, 36, { strokeWidth: 3 });
+  // 바 테이블 (화면 아래 가로로 긴 카운터)
+  rect(room, -10, 792, 1940, 24, hatch(C.brown, 6, 0));
+  poly(room, [[-10, 816], [1930, 816], [1930, 1090], [-10, 1090]], hatch('#8a5a36', 18, 90));
+
+  // 커피 구역 (뒤쪽 선반 + 그라인더 + 에스프레소 머신)
+  const coffee = group('el-coffee');
+  rect(coffee, -10, 480, 360, 22, hatch(C.brown, 6, 0));
+  line(coffee, 310, 502, 314, 792, { strokeWidth: 3 });
+  poly(coffee, [[64, 250], [196, 250], [150, 336], [110, 336]], solid('rgba(255,250,240,.7)'));     // 그라인더 호퍼
+  path(coffee, 'M70 290 L190 290', { strokeWidth: 1 });
+  poly(coffee, [[80, 300], [180, 300], [150, 336], [110, 336]], hatch(C.brown, 5));                  // 원두
+  rect(coffee, 92, 336, 76, 144, solid(C.black));
+  rect(coffee, 116, 412, 28, 30, solid(C.paper));
+  rect(coffee, 188, 318, 150, 162, hatch('#c9c2b4', 7));                                             // 에스프레소 머신
+  rect(coffee, 188, 318, 150, 26, solid(C.black));
+  ell(coffee, 306, 372, 28, 28, solid(C.paper));                                                     // 압력계
+  line(coffee, 306, 372, 313, 365, { strokeWidth: 1.6 });
+  rect(coffee, 202, 360, 12, 40, solid(C.black));                                                    // 스팀 레버
+  rect(coffee, 246, 420, 34, 16, solid(C.black));                                                    // 그룹헤드
+  line(coffee, 282, 430, 340, 448, { strokeWidth: 5 });                                              // 포터필터 손잡이
+  rect(coffee, 248, 454, 30, 26, solid('#fffaf0'));                                                  // 잔
+  path(coffee, 'M200 300 q6 -24 0 -40 M222 300 q6 -24 0 -40', { strokeWidth: 1.6, stroke: C.grey });// 김
+
+  // 술 선반 2x2
+  const shelf = group('el-bottles');
+  const shelves = [[530, 250, 790], [870, 262, 1140], [530, 430, 790], [870, 432, 1150]];
+  for (const [x1, y, x2] of shelves) {
+    rect(shelf, x1, y, x2 - x1, 16, hatch(C.brown, 5, 0));
+    line(shelf, x1 + 14, y + 16, x1 + 14, y + 38, { strokeWidth: 2 }); line(shelf, x2 - 14, y + 16, x2 - 14, y + 38, { strokeWidth: 2 });
+  }
+  bottle(shelf, 600, 250, 54, 110, 22, 40, C.amber);
+  bottle(shelf, 680, 250, 50, 90, 16, 36, C.green, 'round');
+  bottle(shelf, 752, 250, 44, 84, 14, 32, C.terra, 'round');
+  bottle(shelf, 910, 262, 40, 76, 12, 14, C.honey, 'dome');
+  bottle(shelf, 960, 262, 30, 54, 10, 10, C.red, 'dome');
+  bottle(shelf, 1024, 262, 48, 118, 12, 16, C.brown, 'dome');
+  bottle(shelf, 1098, 262, 44, 92, 12, 14, C.amber, 'dome');
+  bottle(shelf, 596, 430, 44, 90, 14, 34, C.brown, 'round');
+  bottle(shelf, 676, 430, 42, 96, 12, 36, C.green, 'round');
+  bottle(shelf, 750, 430, 46, 84, 14, 30, C.amber, 'round');
+  bottle(shelf, 918, 432, 50, 90, 12, 14, C.terra, 'dome');
+  bottle(shelf, 982, 432, 40, 74, 12, 12, C.honey, 'dome');
+  bottle(shelf, 1048, 432, 46, 88, 12, 14, C.green, 'dome');
+  bottle(shelf, 1112, 432, 36, 66, 10, 12, C.red, 'dome');
+
+  // RUMEG 로고 (벽)
+  const logo = group('el-logo');
+  text(logo, 836, 610, 'RUMEG', 118, { spacing: 10 });
+
+  // 디저트: 조각 케이크
+  const cake = group('el-cake');
+  ell(cake, 600, 786, 250, 26, solid('#fffaf0'));
+  poly(cake, [[520, 776], [520, 720], [610, 668], [694, 720], [694, 776]], solid(C.cream));
+  poly(cake, [[520, 720], [610, 668], [694, 720]], solid('#fbf1dc'));
+  line(cake, 522, 746, 692, 746, { stroke: C.terra, strokeWidth: 4 });                                 // 잼 레이어
+  ell(cake, 610, 660, 26, 24, solid(C.red));                                                           // 딸기
+  path(cake, 'M604 648 l6 -10 l6 10', { stroke: C.green, strokeWidth: 2.4 });
+
+  // 음료: 아이스 커피
+  const drink = group('el-drink');
+  poly(drink, [[770, 694], [876, 694], [866, 786], [780, 786]], solid('rgba(255,250,240,.9)'));
+  poly(drink, [[776, 726], [872, 726], [866, 786], [780, 786]], hatch(C.brown, 5, -30));
+  rect(drink, 796, 736, 22, 20, { strokeWidth: 1.2 }); rect(drink, 830, 748, 20, 18, { strokeWidth: 1.2 }); // 얼음
+  ell(drink, 823, 692, 116, 26, solid('#fffaf0'));
+  line(drink, 826, 690, 846, 628, { strokeWidth: 4, stroke: C.red });
+
+  // 바이닐 플레이어 (콘솔 + 열린 뚜껑 + 펜던트 조명)
+  const vinyl = group('el-vinyl');
+  line(vinyl, 1640, 36, 1640, 170, { strokeWidth: 1.6 });
+  ell(vinyl, 1640, 300, 300, 240, { stroke: 'none', ...solid('rgba(232,183,90,.20)') });
+  poly(vinyl, [[1640, 170], [1590, 232], [1690, 232]], hatch(C.honey, 6, 60));
+  poly(vinyl, [[1390, 426], [1700, 398], [1676, 226], [1410, 246]], solid('rgba(200,210,220,.35)'));      // 열린 뚜껑
+  poly(vinyl, [[1390, 426], [1700, 398], [1792, 468], [1476, 502]], hatch('#8a5a36', 7, 20));             // 윗면
+  poly(vinyl, [[1476, 502], [1792, 468], [1792, 760], [1476, 792]], hatch('#8a5a36', 10, 80));            // 앞면
+  poly(vinyl, [[1390, 426], [1476, 502], [1476, 792], [1390, 720]], hatch('#6a4226', 9, 40));             // 옆면
+  ell(vinyl, 1560, 452, 190, 58, solid(C.black));                                                          // 레코드
+  ell(vinyl, 1560, 452, 120, 36, { stroke: '#6b5d52', strokeWidth: 1.2 });
+  ell(vinyl, 1560, 452, 48, 15, solid(C.terra));
+  ell(vinyl, 1712, 424, 20, 10, solid(C.grey));
+  path(vinyl, 'M1712 424 L1690 470 L1628 470', { strokeWidth: 3.2 });                                    // 톤암
+  for (const [x, y] of [[1540, 560], [1720, 546]]) { ell(vinyl, x, y + 110, 110, 150, hatch('#3d3a44', 5, 45)); }   // 스피커 그릴
+  ell(vinyl, 1630, 600, 18, 18, solid(C.honey)); ell(vinyl, 1630, 640, 18, 18, solid(C.honey));           // 노브
+}
+
+// URL ?scene=lounge|bar 로 장면 선택
+const scene = new URLSearchParams(location.search).get('scene') || 'lounge';
+const bg = document.createElementNS(NS, 'rect');
+bg.id = 'paper'; bg.setAttribute('width', 1920); bg.setAttribute('height', 1080); bg.setAttribute('fill', C.paper);
+svg.appendChild(bg);
+(scene === 'bar' ? bar : lounge)();
+document.fonts.ready.then(() => document.body.dataset.ready = '1');
+</script>
+</body></html>

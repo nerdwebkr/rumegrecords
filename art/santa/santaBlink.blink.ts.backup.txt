@@ -1,0 +1,118 @@
+// ── 산타를 잡아라: 깜빡 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-26 사장님 "묶는 게임 유치하다 → 깜빡"
+// 무대 = 원래 바 그림(2016×1472) 그대로. 불이 깜빡 꺼졌다 켜지면 하나가 바뀌어 있음 → 바뀐 곳을 누르기. 다섯 번 찾으면 산타가 들킴
+// (그 전 = 전구 줄로 가두기 art/santa/*.lasso.*, 새총 *.sling.*, 달리기 *.run.*)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const NEED = 5;                    // 몇 번 찾아야 하는지
+export const CHANCE = 3;                  // 몇 번 놓치면 끝나는지
+export const LOOK = 8;                    // 바뀐 곳을 찾는 시간 (초)
+const STUDY = [2.4, 1.5];                 // 불 꺼지기 전에 보여 주는 시간: 처음 · 다음부터
+export const GIFT_AT = 5;                 // 들키고 나서 쿠폰이 상자에서 올라오기까지 (초)
+export const DARK = 0.85;                 // 깜깜한 시간
+export const AGAIN = 3.2;                 // 찾기 시작하고 이만큼 지나면 힌트로 한 번 더 깜빡 (잠깐 원래 모습이 보임)
+const WRONG = 1.2;                        // 잘못 누르면 줄어드는 시간
+const LEVELS = [1, 2, 2, 3, 3];           // 몇 번째에 어느 정도 어려운 게 나오는지 (1 쉬움 ~ 3 어려움)
+
+export const W = 2016, H = 1472;
+export const BOX = { x: 588, y: 1162 };   // 산타가 카운터에 올려놓는 상자 자리 (아래 가운데)
+export type Rect = [number, number, number, number]; // 왼쪽, 위, 너비, 높이
+export type P = { x: number; y: number };
+// 보이는 범위: tall = 폰 세로, x0~x1 = 보이는 가로(그림 좌표), k = 그림 1 이 화면 몇 px 인지, hud = 찾은 횟수 자리(오른쪽 끝), bar = 남은 시간 줄(왼쪽 · 오른쪽 · 높이)
+export type View = { tall: boolean; x0: number; x1: number; k: number; hud: P; bar: [number, number, number] };
+
+// ── 바뀌는 것들 ──
+// part = 어느 그림(public/images/page2·xmas 이름)의 어느 자리(rect, 없으면 통째로)를
+//   hide 없애기 · flip 좌우 뒤집기 · turn 거꾸로 · swap 두 자리 바꾸기 · copy 하나 더 놓기 · add 새로 그려 넣기(santaDraw.ts ADD)
+// key = 같은 물건끼리 한 판에 두 번 안 나오게, hot = 누르면 맞는 자리, wide = 컴퓨터에서만(폰은 화면 밖)
+export type Change = {
+  key: string; level: number; hot: Rect[]; wide?: boolean;
+  part?: string; rect?: Rect; hide?: true; flip?: true; turn?: true; swap?: [Rect, Rect]; copy?: [number, number];
+  add?: string; at?: [number, number, number];
+};
+// 선반 술병 자리
+const A: Record<string, Rect> = {
+  a1: [410, 250, 80, 137], a2: [486, 226, 66, 161], a3: [564, 278, 62, 109],
+  b1: [430, 478, 88, 144], b2: [522, 496, 64, 126], b3: [592, 534, 62, 88],
+  c1: [900, 272, 62, 96], c2: [960, 238, 72, 130], c3: [1036, 258, 52, 108], c4: [1104, 220, 78, 146],
+  d1: [864, 448, 72, 122], d2: [942, 433, 80, 136],
+};
+const gone = (part: string, id: string, level: number): Change => ({ key: id, level, part, rect: A[id], hide: true, hot: [A[id]] });
+const swapped = (part: string, p: string, q: string, level: number): Change => ({ key: p, level, part, swap: [A[p], A[q]], hot: [A[p], A[q]] });
+const whole = (part: string, key: string, level: number, hot: Rect, how: "hide" | "flip" | "turn", wide?: boolean): Change => ({ key, level, part, [how]: true, hot: [hot], wide });
+const add = (name: string, key: string, level: number, at: [number, number, number], hot: Rect): Change => ({ key, level, add: name, at, hot: [hot] });
+
+const WREATH: Rect = [676, 306, 186, 214], STAFF: Rect = [765, 754, 238, 400], CAKE: Rect = [559, 1143, 297, 191], CUP: Rect = [943, 1176, 205, 148], GIFT: Rect = [1222, 1180, 188, 150], CANDLE: Rect = [432, 1190, 108, 140];
+export const CHANGES: Change[] = [
+  // 쉬움
+  whole("bar_wreath", "wreath", 1, WREATH, "hide"), whole("staff", "staff", 1, STAFF, "hide"), whole("cake", "cake", 1, CAKE, "hide"), whole("cup", "cup", 1, CUP, "hide"), whole("bar_gift", "gift", 1, GIFT, "hide"),
+  add("hat", "staff", 1, [884, 786, 1.5], [790, 660, 200, 190]), gone("shelf_2", "b2", 1), gone("shelf_3", "c4", 1),
+  // 보통
+  gone("shelf_1", "a1", 2), gone("shelf_1", "a2", 2), gone("shelf_2", "b1", 2), gone("shelf_3", "c2", 2), gone("shelf_4", "d1", 2), gone("shelf_4", "d2", 2),
+  whole("bar_candle", "candle", 2, CANDLE, "hide"), add("flame", "candle", 2, [487, 1208, 1], [432, 1130, 108, 200]), whole("cup", "cup", 2, CUP, "flip"), add("steam", "cup", 2, [1040, 1180, 1], [943, 1060, 205, 264]),
+  whole("bar_wreath", "wreath", 2, WREATH, "turn"), add("bite", "cake", 2, [772, 1214, 1], CAKE), add("hat", "b1", 2, [474, 492, 0.62], [424, 420, 100, 110]),
+  { key: "record", level: 2, part: "room", rect: [1294, 342, 92, 128], hide: true, hot: [[1294, 342, 92, 128]] },
+  { key: "gift", level: 2, part: "bar_gift", rect: [1330, 1222, 82, 106], hide: true, hot: [[1330, 1222, 82, 106]] },
+  whole("bar_star2", "star2", 2, [148, 340, 120, 142], "hide", true), whole("bar_ball2", "ball2", 2, [244, 290, 72, 86], "hide", true), whole("bar_ball", "ball", 2, [1482, 420, 68, 82], "hide", true), whole("bar_star", "star", 2, [1596, 470, 112, 126], "hide", true), whole("bar_cone", "cone", 2, [1770, 500, 72, 100], "hide", true),
+  // 어려움
+  gone("shelf_1", "a3", 3), gone("shelf_2", "b3", 3), gone("shelf_3", "c1", 3), gone("shelf_3", "c3", 3),
+  swapped("shelf_1", "a1", "a3", 3), swapped("shelf_2", "b2", "b3", 3), swapped("shelf_3", "c1", "c2", 3),
+  { key: "d3", level: 3, part: "shelf_2", rect: A.b3, copy: [1034, 484], hot: [[1024, 474, 84, 106]] },
+  add("eyes", "staff", 3, [884, 872, 1], [780, 790, 210, 190]), whole("staff", "staff", 3, STAFF, "flip"), whole("cake", "cake", 3, CAKE, "flip"), whole("bar_gift", "gift", 3, GIFT, "flip"),
+];
+
+// ready 시작 전 · study 잘 봐 두기 · dark 깜깜 · look 찾기 · found 찾음 · miss 놓침 · last 마지막 깜깜 · caught 산타가 들킴 · fail 끝
+export type Mode = "ready" | "study" | "dark" | "look" | "found" | "miss" | "last" | "caught" | "fail";
+export type Game = {
+  view: View; mode: Mode; t: number; modeT: number; left: number;
+  found: number; missed: number; round: number;
+  done: Change[]; now: Change | null;        // 이미 바뀐 것들 · 이번에 바뀐 것
+  sound: { word: string; x: number; y: number } | null; // 깜깜할 때 나는 소리
+  wrong: { x: number; y: number; t: number }[];          // 잘못 누른 자리
+};
+
+const START: View = { tall: true, x0: 350, x1: 1390, k: 0.375, hud: { x: 1390, y: 130 }, bar: [400, 1340, 200] };
+export const newGame = (mode: Mode = "ready", view: View = START): Game => ({ view, mode, t: 0, modeT: 0, left: LOOK, found: 0, missed: 0, round: 0, done: [], now: null, sound: null, wrong: [] });
+
+const set = (g: Game, m: Mode) => { g.mode = m; g.modeT = 0; };
+export const middle = (c: Change): P => { const [x, y, w, h] = c.hot[0]; return { x: x + w / 2, y: y + h / 2 }; };
+const SOUNDS = ["사각…", "슥—", "톡.", "딸랑…", "스윽…", "달그락"];
+
+// 다음에 바꿀 것 고르기: 어려움에 맞고, 이번 판에 아직 안 건드린 물건
+function pick(g: Game, rnd: () => number) {
+  const used = new Set([...g.done, ...(g.now ? [g.now] : [])].map((c) => c.key)), level = LEVELS[Math.min(g.found, NEED - 1)];
+  const free = CHANGES.filter((c) => !used.has(c.key) && !(g.view.tall && c.wide)), list = free.filter((c) => c.level === level);
+  const from = list.length ? list : free;
+  return from[Math.floor(rnd() * from.length)];
+}
+
+// 누르기: 바뀐 곳이면 찾음, 아니면 시간이 줄어듦
+export function tap(g: Game, p: P) {
+  if (g.mode !== "look" || !g.now || hinting(g)) return;
+  const pad = Math.max(26, 16 / g.view.k);
+  if (g.now.hot.some(([x, y, w, h]) => p.x > x - pad && p.x < x + w + pad && p.y > y - pad && p.y < y + h + pad)) { g.found++; g.wrong = []; set(g, "found"); }
+  else { g.wrong.push({ ...p, t: 0 }); g.left -= WRONG; }
+}
+// 힌트로 한 번 더 깜빡이는 중인지: 깜깜 0.14 → 원래 모습 0.75 → 깜깜 0.14
+export const HINT = [0.14, 0.89, 1.03];
+export const hinting = (g: Game) => g.mode === "look" && g.modeT > AGAIN && g.modeT < AGAIN + HINT[2];
+
+export function step(g: Game, dt: number, rnd: () => number = Math.random) {
+  g.t += dt; g.modeT += dt;
+  for (const w of g.wrong) w.t += dt;
+  g.wrong = g.wrong.filter((w) => w.t < 0.7);
+  if (g.mode === "study" && g.modeT > STUDY[g.round ? 1 : 0]) {
+    if (g.now) g.done.push(g.now);
+    g.now = null;
+    g.now = pick(g, rnd);
+    g.round++; g.left = LOOK; g.wrong = [];
+    // 소리는 바뀐 곳 근처에서 남 (뒤로 갈수록 아무 데서나)
+    const m = middle(g.now), near = g.found < 3 ? 190 : 900, lo = g.view.x0 + 170, hi = g.view.x1 - 170;
+    g.sound = { word: SOUNDS[Math.floor(rnd() * SOUNDS.length)], x: Math.min(hi, Math.max(lo, m.x + (rnd() - 0.5) * near)), y: Math.min(1280, Math.max(260, m.y + (rnd() - 0.5) * near)) };
+    set(g, "dark");
+  } else if (g.mode === "dark" && g.modeT > DARK) set(g, "look");
+  else if (g.mode === "look") {
+    if (!hinting(g)) g.left -= dt;
+    if (g.left <= 0) { g.left = 0; g.missed++; set(g, "miss"); }
+  } else if (g.mode === "found" && g.modeT > 1.1) set(g, g.found >= NEED ? "last" : "study");
+  else if (g.mode === "miss" && g.modeT > 1.7) set(g, g.missed >= CHANCE ? "fail" : "study");
+  else if (g.mode === "last" && g.modeT > 2) set(g, "caught");
+}

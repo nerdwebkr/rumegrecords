@@ -1,0 +1,6 @@
+// 그림 자리 → CSS 변수 (globals.css .at 이 씀): 보통 자리(--at-l…)와 폰 세로 자리(--at-pl…)를 같이 넣어 두면 화면 방향에 따라 저절로 바뀜
+type Pos = number[]; // [left%, top%, width%, height%]
+export const place = (p: Pos, phone?: Pos) => {
+  const v = (k: string, q: Pos) => ({ [`--at-${k}l`]: `${q[0]}%`, [`--at-${k}t`]: `${q[1]}%`, [`--at-${k}w`]: `${q[2]}%`, [`--at-${k}h`]: `${q[3]}%` });
+  return { ...v("", p), ...(phone && v("p", phone)) } as React.CSSProperties;
+};

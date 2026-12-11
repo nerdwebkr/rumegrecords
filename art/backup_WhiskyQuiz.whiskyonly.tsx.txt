@@ -1,0 +1,135 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { editLatin } from "./fonts";
+import type { Whisky } from "./whiskyData";
+import styles from "./WhiskyQuiz.module.css";
+
+// ── 사장님 아무거나 추천 좀 해주세요 = 취향 질문지 (2026-11-23 사장님: "취향에 따라 위스키를 추천해드려요" 기사 → 질문지 → 추천 3개) ──
+// 처음엔 "위스키 MBTI"(네 글자 유형)였는데 2026-11-24 사장님 "질문지로 술 유도는 좋은데 MBTI는 빼자" → 글자 없이 취향 설명 + 추천만
+// 술 메뉴 첫 화면(Ruumeg) 기사 박스에서 열림. 질문 8개(축마다 2개) → 취향 설명 + 루멕 위스키 중 가장 가까운 3개
+// ⚠ 질문·유형 설명·위스키 맛 점수(TASTE)는 전부 Claude 초안 — 사장님이 보고 고치기
+//
+// 맛 축 네 개 (각 0~1, 앞쪽이 1): 스모키 ↔ 깔끔 / 달콤 ↔ 드라이 / 묵직 ↔ 가벼움 / 깊은 셰리·말린 과일 ↔ 상큼한 과일·바닐라
+type Axis = "smoke" | "sweet" | "body" | "rich";
+const AXES: { key: Axis; hiName: string; loName: string; hiText: string; loText: string }[] = [
+  { key: "smoke", hiName: "스모키", loName: "깔끔", hiText: "모닥불 같은 피트 향을 즐기는 편", loText: "연기 향 없이 깨끗한 맛을 좋아하는 편" },
+  { key: "sweet", hiName: "달콤", loName: "드라이", hiText: "꿀·캐러멜 같은 단맛이 반가운 편", loText: "달지 않고 맵싸하거나 쌉쌀한 쪽" },
+  { key: "body", hiName: "묵직", loName: "가벼움", hiText: "진하고 묵직하게 천천히 마시는 편", loText: "가볍고 부드럽게, 하이볼로도 좋은 편" },
+  { key: "rich", hiName: "깊은 셰리", loName: "상큼한 과일", hiText: "건포도·초콜릿 같은 깊은 향", loText: "사과·시트러스·바닐라 같은 산뜻한 향" },
+];
+
+// 질문 8개: 답 a = 그 축의 앞쪽(1), 답 b = 뒤쪽(0)
+const QUESTIONS: { axis: Axis; q: string; a: string; b: string }[] = [
+  { axis: "smoke", q: "캠핑장 모닥불 냄새, 어때요?", a: "좋아요. 옷에 배어도 좋아", b: "잠깐은 괜찮은데 오래는 별로" },
+  { axis: "sweet", q: "카페에서 고르는 커피는?", a: "바닐라 라떼, 카라멜 마키아토", b: "아메리카노, 에스프레소" },
+  { axis: "body", q: "맥주를 고른다면?", a: "진한 흑맥주", b: "가볍고 시원한 라거" },
+  { axis: "rich", q: "과일을 고른다면?", a: "건포도·무화과 같은 말린 과일", b: "사과·배·귤 같은 싱싱한 과일" },
+  { axis: "smoke", q: "처음 보는 술을 고를 때 나는?", a: "호불호 갈리는 개성파 도전", b: "누구나 좋아하는 무난한 맛" },
+  { axis: "sweet", q: "술과 함께라면?", a: "초콜릿·케이크 같은 디저트", b: "육포·견과류 같은 짭짤한 안주" },
+  { axis: "body", q: "위스키는 이렇게 마시고 싶어요", a: "그대로(니트) 천천히 음미", b: "하이볼이나 얼음 넣어 가볍게" },
+  { axis: "rich", q: "어울리는 공간은?", a: "벽난로 있는 오래된 서재", b: "햇살 드는 테라스" },
+];
+
+// 위스키별 맛 점수 (0~1) — 공개된 맛 설명을 보고 Claude가 매긴 초안
+const TASTE: Record<string, Record<Axis, number>> = {
+  "glengrant-arboralis": { smoke: 0, sweet: .6, body: .2, rich: .3 },
+  "tamnavulin-sherry": { smoke: 0, sweet: .8, body: .5, rich: .9 },
+  "glenmorangie-12": { smoke: 0, sweet: .6, body: .4, rich: .4 },
+  "macallan-12": { smoke: 0, sweet: .7, body: .7, rich: .9 },
+  "glenlivet-12": { smoke: 0, sweet: .6, body: .3, rich: .2 },
+  "balvenie-12": { smoke: 0, sweet: .8, body: .5, rich: .6 },
+  "kilchoman-sanaig": { smoke: .8, sweet: .6, body: .6, rich: .7 },
+  "talisker-10": { smoke: .6, sweet: .3, body: .6, rich: .3 },
+  "ardbeg-10": { smoke: 1, sweet: .4, body: .6, rich: .1 },
+  "lagavulin-16": { smoke: .9, sweet: .6, body: .9, rich: .6 },
+  "bunnahabhain-12": { smoke: .1, sweet: .6, body: .7, rich: .7 },
+  "makers-mark": { smoke: 0, sweet: .9, body: .5, rich: .1 },
+  "woodford-reserve": { smoke: 0, sweet: .7, body: .6, rich: .2 },
+  "wildturkey-rarebreed": { smoke: 0, sweet: .5, body: .9, rich: .2 },
+  "suntory-old": { smoke: 0, sweet: .7, body: .4, rich: .6 },
+  "yamazaki": { smoke: 0, sweet: .6, body: .5, rich: .5 },
+  "hibiki-harmony": { smoke: 0, sweet: .7, body: .3, rich: .4 },
+  "monkey-shoulder": { smoke: 0, sweet: .7, body: .3, rich: .2 },
+  "johnniewalker-black": { smoke: .3, sweet: .5, body: .5, rich: .4 },
+  "dewars-12": { smoke: 0, sweet: .7, body: .4, rich: .3 },
+};
+
+export default function WhiskyQuiz({ whiskies, onPick, onClose }:
+  { whiskies: Whisky[]; onPick: (w: Whisky) => void; onClose: () => void }) {
+  const [answers, setAnswers] = useState<(0 | 1)[]>(() => kept("quizAnswers") ?? []); // 답한 것들 (1 = a, 0 = b)
+  useEffect(() => { keep({ quizAnswers: answers }); }, [answers]); // 새로고침해도 풀던 문제부터
+  const step = answers.length;
+  const done = step >= QUESTIONS.length;
+
+  // 축마다 평균 (답 두 개 → 0, 0.5, 1)
+  const score = (axis: Axis) => {
+    const vals = QUESTIONS.map((q, i) => (q.axis === axis ? answers[i] : undefined)).filter((v): v is 0 | 1 => v !== undefined);
+    return vals.length ? vals.reduce<number>((s, v) => s + v, 0) / vals.length : 0.5;
+  };
+  const me = Object.fromEntries(AXES.map((a) => [a.key, score(a.key)])) as Record<Axis, number>;
+
+  // 추천 = 맛 점수가 가장 가까운 3개 (스모키 축은 호불호가 커서 2배로 따짐)
+  const picks = done
+    ? whiskies
+        .filter((w) => TASTE[w.id])
+        .map((w) => {
+          const t = TASTE[w.id];
+          const d = AXES.reduce((s, a) => s + (a.key === "smoke" ? 2 : 1) * (t[a.key] - me[a.key]) ** 2, 0);
+          return { w, d };
+        })
+        .sort((x, y) => x.d - y.d)
+        .slice(0, 3)
+    : [];
+
+  return (
+    <div className={`${styles.wrap} ${editLatin.variable}`}>
+      <button type="button" className={styles.close} onClick={onClose} aria-label="닫기">✕</button>
+      <div className={styles.card}>
+        <p className={styles.kicker}>취향에 따라 위스키를 추천해드려요</p>
+        <h2 className={styles.title}>사장님 위스키 아무거나 추천 좀 해주세요..</h2>
+
+        {!done ? (
+          <>
+            {/* 진행 막대 + 질문 */}
+            <div className={styles.progress}><span style={{ width: `${(step / QUESTIONS.length) * 100}%` }} /></div>
+            <p className={styles.count}>{step + 1} / {QUESTIONS.length}</p>
+            <p className={styles.q}>{QUESTIONS[step].q}</p>
+            <div className={styles.answers}>
+              <button type="button" onClick={() => setAnswers([...answers, 1])}>{QUESTIONS[step].a}</button>
+              <button type="button" onClick={() => setAnswers([...answers, 0])}>{QUESTIONS[step].b}</button>
+            </div>
+            {step > 0 && <button type="button" className={styles.prev} onClick={() => setAnswers(answers.slice(0, -1))}>← 이전 질문</button>}
+          </>
+        ) : (
+          <>
+            {/* 결과: 추천 3개가 맨 위 (2026-11-24 사장님), 취향 설명은 그 아래 */}
+            <p className={styles.recoHead}>루멕이 추천하는 위스키</p>
+            <ol className={styles.recos}>
+              {picks.map(({ w }, i) => (
+                <li key={w.id}>
+                  <button type="button" onClick={() => onPick(w)}>
+                    <span className={styles.rank}>{i + 1}</span>
+                    <span className={styles.recoText}>
+                      <strong>{w.name}</strong>
+                      <span>{w.top.join(" · ")}</span>
+                    </span>
+                    <span className={styles.recoGo} aria-hidden="true">→</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {/* 왜 이걸 추천했는지 = 취향 한 줄(반반이면 앞쪽으로) + 설명 */}
+            <p className={`${styles.count} ${styles.why}`}>당신의 취향은</p>
+            <p className={styles.codeName}>{AXES.map((a) => (me[a.key] >= 0.5 ? a.hiName : a.loName)).join(" · ")}</p>
+            <ul className={styles.traits}>
+              {AXES.map((a) => <li key={a.key}>{me[a.key] >= 0.5 ? a.hiText : a.loText}</li>)}
+            </ul>
+            <button type="button" className={styles.prev} onClick={() => setAnswers([])}>↺ 다시 하기</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

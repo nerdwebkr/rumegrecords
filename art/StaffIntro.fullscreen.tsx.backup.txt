@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { kept } from "@/lib/keep";
+import { push, travel, usePop } from "@/lib/nav";
+import NavButtons from "./NavButtons";
+import { penFont } from "./fonts";
+import styles from "./StaffIntro.module.css";
+
+// ── 루멕 직원 소개 1~4호기 (바 그림의 직원 누르면 열림, 2026-11-20, hash #staff) ──
+// 지금(2026-11-20 사장님): 왼쪽 위에 증명사진 4장만 나란히 → 누르면 창(같은 화면 위에 뜨는 창)으로 설명 + 능력치
+//   창 = 사진 | name/age/feature (고정폭 글씨) | 손그림 육각형 능력치 그래프 (레퍼런스: 사장님이 보여준 사진+능력치 화면)
+//   (그 전엔 4명을 큰 사진 + 글씨 + 그래프로 위아래로 쭉 나열)
+//
+// ⚠ 지금은 전부 빈자리 (2026-11-20): 사진·이름·나이·설명은 "??", 능력치는 전부 5(정육각형) — 사장님이 주면 채우기
+//   photo = 사진 주소 (public/images/staff/ 에 넣고 "/images/staff/1.webp" 처럼). "" = 회색 빈 칸
+//   stats = 능력치 0~10. 순서는 STATS 와 같게
+// 능력치 이름 = 레퍼런스 그대로 (바꾸려면 STATS 만 고치면 됨, 6개 아니어도 됨)
+const STATS = ["Gentleman", "size", "strength", "speed", "Int", "luck"];
+
+type Staff = { no: string; photo: string; name: string; age: string; feature: string; stats: number[] };
+
+const STAFF: Staff[] = [
+  { no: "1호기", photo: "", name: "??", age: "??", feature: "??", stats: [5, 5, 5, 5, 5, 5] },
+  { no: "2호기", photo: "", name: "??", age: "??", feature: "??", stats: [5, 5, 5, 5, 5, 5] },
+  { no: "3호기", photo: "", name: "??", age: "??", feature: "??", stats: [5, 5, 5, 5, 5, 5] },
+  { no: "4호기", photo: "", name: "??", age: "??", feature: "??", stats: [5, 5, 5, 5, 5, 5] },
+];
+
+const MAX = 10;   // 능력치 만점 (그래프 고리 10겹)
+const C = 200, R = 140; // 그래프 가운데·반지름 (SVG 400×400 기준)
+
+// i번째 꼭짓점 위치 (맨 위에서 시작해 시계 방향), k = 0~1 (가운데 → 끝)
+function point(i: number, n: number, k: number) {
+  const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+  return [C + Math.cos(a) * R * k, C + Math.sin(a) * R * k];
+}
+const poly = (pts: number[][]) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+
+// ── 손그림 느낌 (2026-11-20 사장님 "라운지·바 그림처럼 손그림으로") ──
+// 선마다 살짝 휘고(가운데가 조금 불룩), 꼭짓점에서 조금 삐져나오게 → 펜으로 그은 느낌
+// 휘는 정도는 사람마다 정해진 씨앗(seed)으로 뽑아서, 새로고침해도 모양이 그대로
+function rng(seed: number) {
+  let t = seed >>> 0;
+  return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+}
+// (x1,y1) → (x2,y2) 손으로 그은 선 하나 (amp = 휘는 정도, over = 삐져나오는 길이)
+function sketch(x1: number, y1: number, x2: number, y2: number, rnd: () => number, amp: number, over: number) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const o1 = over * (0.3 + rnd()), o2 = over * (0.3 + rnd());
+  const sx = x1 - ux * o1 + (rnd() - 0.5) * amp, sy = y1 - uy * o1 + (rnd() - 0.5) * amp;
+  const ex = x2 + ux * o2 + (rnd() - 0.5) * amp, ey = y2 + uy * o2 + (rnd() - 0.5) * amp;
+  const bend = (rnd() - 0.5) * amp * 2.2;                    // 가운데 불룩한 정도
+  const t = 0.35 + rnd() * 0.3;                              // 불룩한 자리 (가운데쯤)
+  const cx = x1 + dx * t - uy * bend, cy = y1 + dy * t + ux * bend;
+  return `M${sx.toFixed(1)} ${sy.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+}
+// 닫힌 도형(점 목록)을 변마다 손으로 그은 선으로
+function sketchShape(pts: number[][], rnd: () => number, amp: number, over: number) {
+  return pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return sketch(p[0], p[1], q[0], q[1], rnd, amp, over); }).join(" ");
+}
+
+// 육각형 능력치 그래프 (손그림)
+function Radar({ stats, seed }: { stats: number[]; seed: number }) {
+  const n = STATS.length;
+  const id = useId().replace(/:/g, "");
+  const rnd = rng(seed * 9973 + 17);
+  const val = STATS.map((_, i) => point(i, n, Math.max(0, Math.min(MAX, stats[i] ?? 0)) / MAX));
+  return (
+    <svg viewBox="0 0 400 400" className={styles.radar} role="img"
+      aria-label={STATS.map((s, i) => `${s} ${stats[i] ?? 0}`).join(", ")}>
+      <defs>
+        {/* 펜 잉크가 종이에 번진 듯 선 가장자리를 살짝 거칠게 */}
+        <filter id={`ink${id}`} x="-15%" y="-15%" width="130%" height="130%" filterUnits="objectBoundingBox">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed={seed} />
+          <feDisplacementMap in="SourceGraphic" scale="3.4" />
+        </filter>
+        {/* 빗금 (면 칠하기) */}
+        <pattern id={`hatch${id}`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+          <line x1="0" y1="0" x2="0" y2="7" className={styles.hatch} />
+        </pattern>
+        <clipPath id={`clip${id}`}><polygon points={poly(val)} /></clipPath>
+      </defs>
+
+      <g filter={`url(#ink${id})`}>
+        {/* 고리 10겹 (바깥 고리만 진하게) */}
+        {Array.from({ length: MAX }, (_, r) => (
+          <path key={r} d={sketchShape(STATS.map((_, i) => point(i, n, (r + 1) / MAX)), rnd, 3.2, 4)}
+            className={r === MAX - 1 ? styles.ringOuter : styles.ring} />
+        ))}
+        {/* 가운데에서 꼭짓점까지 선 */}
+        {STATS.map((_, i) => {
+          const [x, y] = point(i, n, 1);
+          return <path key={i} d={sketch(C, C, x, y, rnd, 4.5, 7)} className={styles.ring} />;
+        })}
+        {/* 능력치 면 = 빗금 + 테두리 두 번 겹쳐 그림 */}
+        <rect x="0" y="0" width="400" height="400" fill={`url(#hatch${id})`} clipPath={`url(#clip${id})`} />
+        <path d={sketchShape(val, rnd, 6, 9)} className={styles.area} />
+        <path d={sketchShape(val, rnd, 7, 6)} className={styles.area2} />
+      </g>
+
+      {/* 능력치 이름 */}
+      {STATS.map((s, i) => {
+        const [x, y] = point(i, n, 1.17);
+        const anchor = Math.abs(x - C) < 4 ? "middle" : x > C ? "start" : "end";
+        // 맨 아래 이름은 꼭짓점에 붙지 않게 조금 더 아래로
+        const dy = anchor === "middle" ? (y > C ? 20 : -2) : 8;
+        return <text key={s} x={x} y={y + dy} textAnchor={anchor} className={styles.axis}>{s}</text>;
+      })}
+    </svg>
+  );
+}
+
+// 사진 칸 (사진 없으면 회색 칸에 "1호기")
+function Photo({ s }: { s: Staff }) {
+  return s.photo
+    ? <img src={s.photo} alt={s.no} draggable={false} />
+    : <span className={styles.noPhoto}>{s.no}</span>;
+}
+
+export default function StaffIntro({ onClose }: { onClose: () => void }) {
+  const [open, setOpen] = useState<number | null>(() => kept("staffOpen") ?? null); // 창으로 보고 있는 직원 번호(0~3)
+
+  // 창 열기 = 뒤로가기 기록 한 칸 (lib/nav.ts)
+  function openStaff(i: number) {
+    if (push({ staffOpen: i })) setOpen(i);
+  }
+  // 창 닫기 (✕ · 바깥 · Esc)
+  function closeStaff() {
+    setOpen(null);
+    if (history.state?.staffOpen !== undefined) travel(-1);
+  }
+  usePop(() => { const i = history.state?.staffOpen; setOpen(typeof i === "number" ? i : null); });
+  useEffect(() => {
+    if (open === null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeStaff(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const cur = open === null ? null : STAFF[open];
+
+  return (
+    <div className={`${styles.screen} ${penFont.variable}`}>
+      <NavButtons className={styles.back} onExit={onClose} />
+
+      {/* 왼쪽 위에 증명사진 4장 */}
+      <div className={styles.ids}>
+        {STAFF.map((s, i) => (
+          <button key={s.no} type="button" className={styles.idPhoto} onClick={() => openStaff(i)} aria-label={`${s.no} 소개 보기`}>
+            <Photo s={s} />
+          </button>
+        ))}
+      </div>
+
+      {/* 누르면 뜨는 창: 사진 + name/age/feature + 손그림 능력치 그래프 */}
+      {cur && (
+        <div className={styles.modalBg} onClick={closeStaff}>
+          <article className={styles.modal} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={cur.no}>
+            <button type="button" className={styles.modalClose} onClick={closeStaff} aria-label="닫기">✕</button>
+            <div className={styles.photo}><Photo s={cur} /></div>
+            <dl className={styles.info}>
+              <div><dt>no</dt><dd>{cur.no}</dd></div>
+              <div><dt>name</dt><dd>{cur.name}</dd></div>
+              <div><dt>age</dt><dd>{cur.age}</dd></div>
+              <div><dt>feature</dt><dd>{cur.feature}</dd></div>
+            </dl>
+            <div className={styles.chart}><Radar stats={cur.stats} seed={open! + 1} /></div>
+          </article>
+        </div>
+      )}
+    </div>
+  );
+}

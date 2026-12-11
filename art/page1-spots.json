@@ -1,0 +1,70 @@
+{
+ "width": 2016,
+ "height": 1472,
+ "spots": [
+  {
+   "id": "lamp",
+   "img": "lamp.png",
+   "left": 14.53,
+   "top": 44.77,
+   "width": 13.99,
+   "height": 17.8
+  },
+  {
+   "id": "sofa",
+   "img": "sofa.png",
+   "left": 6.4,
+   "top": 60.46,
+   "width": 27.13,
+   "height": 21.81
+  },
+  {
+   "id": "letters",
+   "img": "letters.png",
+   "left": 24.6,
+   "top": 20.99,
+   "width": 23.12,
+   "height": 23.17
+  },
+  {
+   "id": "frame_main",
+   "img": "frame_main.png",
+   "left": 48.41,
+   "top": 28.12,
+   "width": 12.7,
+   "height": 11.28
+  },
+  {
+   "id": "frame_sub",
+   "img": "frame_sub.png",
+   "left": 50.55,
+   "top": 40.83,
+   "width": 7.14,
+   "height": 11.07
+  },
+  {
+   "id": "guest",
+   "img": "guest.png",
+   "left": 37.1,
+   "top": 52.38,
+   "width": 34.62,
+   "height": 34.71
+  },
+  {
+   "id": "shirt",
+   "img": "shirt.png",
+   "left": 61.56,
+   "top": 21.67,
+   "width": 14.63,
+   "height": 20.72
+  },
+  {
+   "id": "lpshelf",
+   "img": "lpshelf.png",
+   "left": 73.41,
+   "top": 42.26,
+   "width": 26.39,
+   "height": 44.16
+  }
+ ]
+}

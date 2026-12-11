@@ -1,0 +1,212 @@
+// ── 술 세계지도 설명 데이터 (WorldMap.tsx 가 씀, 2026-11-24) ──
+// 초보자가 읽는 글이라 짧고 쉬운 말로. ⚠ 글은 전부 Claude 초안 — 사장님이 보고 고치기
+//   연도·기록은 검색으로 확인한 것만 넣음 (의견이 갈리는 건 "기록이 있어요" 정도로만 씀)
+//   story·facts = 2026-12-04 새로 씀 (웹으로 확인. 설이 갈리는 건 "~래요·전해져요"로 씀). 그 전 한 줄 역사 = docs/history.md
+// drinks = 루멕 메뉴에 있는 술 id (whiskyData.ts · barMenusData.ts) → 카드 아래 "루멕에서 마셔 보기"
+// 새 나라를 넣으려면: 여기 한 칸 + 지도 조각(art/drinkmap/make.js 의 regions)에 같은 id
+
+export type DrinkType = "whisky" | "wine" | "beer" | "spirit";
+
+// 종류별 색 · 한 줄 공부
+export const TYPES: { key: DrinkType; label: string; color: string; easy: string }[] = [
+  { key: "whisky", label: "위스키", color: "#c9822b", easy: "보리·옥수수 같은 곡물을 발효하고, 끓여서 알코올만 모은(증류) 뒤 나무통에서 오래 재운 술" },
+  { key: "wine", label: "와인", color: "#8e2b3d", easy: "포도를 으깨 그대로 발효한 술. 물도 곡물도 넣지 않아서 포도와 땅의 맛이 그대로 남아요" },
+  { key: "beer", label: "맥주", color: "#d9a520", easy: "싹 틔운 보리(맥아)를 끓인 물에 홉을 넣고 발효한 술. 증류하지 않아서 도수가 낮아요" },
+  { key: "spirit", label: "그 외", color: "#5f8f6a", easy: "진·럼·코냑·리큐르처럼 칵테일의 바탕이 되는 술. 재료만 다르고 대부분 증류해서 만들어요" },
+];
+
+// 위스키 핀 = 루멕에 있는 위스키가 만들어진 자리 (2026-11-24 사장님 "모든 위스키를 지구본에, 많으면 번호로")
+// 블렌디드는 여러 증류소 원액을 섞은 거라 브랜드의 고향 자리에 꽂음 (place 에 적음)
+export type Pin = { id: string; at: [number, number]; place: string }; // id = whiskyData 술 id, at = [경도, 위도]
+// 나라 안 지역. 지역이 둘 이상인 나라(스코틀랜드)는 두 단계: 나라를 누르면 지역 이름표 → 지역을 누르면 그 지역 위스키 (2026-11-24)
+export type Area = {
+  id: string; name: string;
+  note: string;                                                   // 설명 카드에 쓰는 맛 설명
+  story?: string;                                                 // 지역 이야기 (2~3문장, 2026-12-04)
+  facts?: string[];                                               // "알고 마시면 더 맛있는 이야기" 3개 (2026-12-04)
+  short?: string;                                                // 지도 이름표 아래 짧은 맛 한 줄
+  color?: string;                                                 // 지도에 칠하는 색 (모양은 drinkmap.json 의 areas)
+  at?: [number, number];                                          // 이름표 선이 닿는 자리
+  view?: [number, number]; zoom?: [number, number];               // 지역을 눌렀을 때 가운데 자리 · 거리 [컴퓨터, 폰]
+  pins: Pin[];
+};
+
+export type Region = {
+  id: string;
+  name: string;                 // 지도 이름표
+  title: string;                // 카드 제목 (한마디)
+  types: DrinkType[];           // 지도에 서는 공장 종류 (첫 번째 = 대표 색)
+  at: [number, number];         // 공장이 서는 자리 [경도, 위도]
+  size: number;                 // 공장 크기
+  europe?: boolean;             // 유럽 = 멀리서 볼 땐 "유럽" 하나로 묶음
+  story: string;                // 흥미를 끄는 이야기 2~3문장 (2026-12-04 사장님 "의미없는 역사 말고 흥미로운 이야기"로 바꿈)
+  facts: string[];              // "알고 마시면 더 맛있는 이야기" 3개 (2026-12-04)
+  make: string[];              // 만드는 법 3단계
+  taste: string;                // 어떤 맛
+  tip: string;                  // 초보자 한 줄
+  drinks: string[];             // 루멕에 있는 술 (위스키 핀에 없는 것: 칵테일·맥주 등)
+  areas?: Area[];               // 위스키 핀 (지역별, 번호는 위에서부터 1, 2, 3 …)
+  view?: [number, number];      // 눌렀을 때 화면 가운데 올 자리 (없으면 at)
+  zoom?: [number, number];      // 눌렀을 때 거리 [컴퓨터, 폰] (클수록 멀리, 없으면 기본값)
+};
+
+export const REGIONS: Region[] = [
+  {
+    id: "scotland", name: "스코틀랜드", title: "위스키의 대명사, 스카치", types: ["whisky"], at: [-4.2, 57.1], size: 0.34, europe: true,
+    story: "1494년 왕실 장부에 수도사 존 코어가 보리 맥아로 '생명의 물(aqua vitae)'을 만들었다는 기록이 남아 있어요. 스코틀랜드에서 가장 오래된 증류 기록이에요.",
+    make: ["보리를 싹 틔워 말린다 (이때 피트를 태우면 연기 향이 배요)", "발효한 뒤 구리 증류기로 두 번 끓여 모은다", "오크통에서 최소 3년 재운다"],
+    taste: "스페이사이드는 꿀·과일처럼 부드럽고, 아일라는 모닥불 같은 연기 향이 나요.",
+    tip: "'싱글몰트'는 한 증류소에서 보리 맥아로만 만든 위스키라는 뜻이에요.",
+    drinks: [], view: [-4.5, 56.7], zoom: [3.1, 7],
+    areas: [
+      { id: "speyside", name: "스페이사이드", note: "꿀·과일처럼 달콤하고 부드러운 맛. 증류소가 가장 많이 모인 곳", short: "꿀·과일처럼 달콤", color: "#e0b04a", at: [-3.3, 57.42], view: [-3.25, 57.4], zoom: [1.6, 3.3], pins: [
+        { id: "glengrant-arboralis", at: [-3.21, 57.53], place: "로시스" },
+        { id: "macallan-12", at: [-3.21, 57.48], place: "크라이겔라키" },
+        { id: "balvenie-12", at: [-3.13, 57.46], place: "더프타운" },
+        { id: "monkey-shoulder", at: [-3.1, 57.45], place: "더프타운 · 스페이사이드 몰트를 섞음" },
+        { id: "glenlivet-12", at: [-3.34, 57.34], place: "글렌리벳" },
+        { id: "tamnavulin-sherry", at: [-3.31, 57.31], place: "톰나불린" },
+      ] },
+      { id: "highland", name: "하이랜드", note: "땅이 넓어 맛도 여러 가지. 꽃·꿀 같은 향이 많아요", short: "꽃·꿀 향, 맛도 다양", color: "#b59ac2", at: [-4.4, 57.55], view: [-4.1, 57.2], zoom: [2.4, 4.8], pins: [
+        { id: "glenmorangie-12", at: [-4.08, 57.83], place: "테인" },
+        { id: "dewars-12", at: [-3.85, 56.62], place: "애버펠디 · 여러 원액을 섞음" },
+      ] },
+      { id: "islay", name: "아일라", note: "모닥불 연기와 바다 향의 섬. 부나하벤은 연기가 거의 없어요", short: "모닥불 연기 향", color: "#6f7f86", at: [-6.25, 55.76], view: [-6.25, 55.76], zoom: [1.6, 3.3], pins: [
+        { id: "kilchoman-sanaig", at: [-6.43, 55.79], place: "아일라 서쪽" },
+        { id: "bunnahabhain-12", at: [-6.13, 55.88], place: "아일라 북쪽" },
+        { id: "lagavulin-16", at: [-6.13, 55.64], place: "아일라 남쪽" },
+        { id: "ardbeg-10", at: [-6.11, 55.64], place: "아일라 남쪽" },
+      ] },
+      { id: "skye", name: "스카이섬", note: "바다 소금에 후추 같은 매콤함", short: "소금·후추의 매콤함", color: "#8fae8b", at: [-6.3, 57.35], view: [-6.2, 57.35], zoom: [1.6, 3.3], pins: [
+        { id: "talisker-10", at: [-6.36, 57.3], place: "카보스트" },
+      ] },
+      { id: "lowland", name: "로우랜드", note: "여러 지역 원액을 섞은 '블렌디드'가 자란 곳", short: "블렌디드의 고향", color: "#cf8f7c", at: [-3.9, 55.6], view: [-3.9, 55.6], zoom: [2.1, 4.3], pins: [
+        { id: "johnniewalker-black", at: [-4.5, 55.61], place: "킬마넉 · 1820년 존 워커의 가게" },
+      ] },
+    ],
+  },
+  {
+    id: "ireland", name: "아일랜드", title: "세 번 증류한 부드러움", types: ["whisky"], at: [-7.9, 53.1], size: 0.3, europe: true,
+    story: "1405년 어느 족장이 성탄절에 '생명의 물'을 너무 마시고 세상을 떠났다는 기록이 전해져요. 위스키의 시작을 두고 스코틀랜드와 원조를 다투는 나라예요.",
+    make: ["싹 틔운 보리와 생보리를 섞는다", "보통 세 번 증류해 더 부드럽게 만든다", "나무통에서 3년 넘게 재운다"],
+    taste: "연기 향이 거의 없고 가볍고 부드러워서 처음 마시기 좋아요.",
+    tip: "아일랜드 위스키에 크림을 섞은 술이 베일리스예요. 루멕 '김명진' 칵테일에 들어가요.",
+    drinks: ["kim-myungjin"],
+  },
+  {
+    id: "england", name: "잉글랜드", title: "런던에서 꽃핀 진", types: ["spirit"], at: [-1.2, 52.2], size: 0.28, europe: true,
+    story: "진의 뿌리는 네덜란드의 '예네버르'예요. 네덜란드 출신 윌리엄 3세가 영국 왕이 되면서 크게 유행했고, 런던에서 지금의 드라이 진이 됐어요.",
+    make: ["곡물로 만든 깨끗한 증류주를 준비한다", "주니퍼(노간주나무 열매)와 허브를 넣는다", "다시 증류해 향을 입힌다"],
+    taste: "솔잎 같은 시원한 향과 시트러스. 토닉워터와 잘 어울려요.",
+    tip: "진은 오크통에서 오래 재우지 않아서 대부분 물처럼 투명해요.",
+    drinks: ["gin-tonic", "hendricks-tonic", "tomodachi"],
+  },
+  {
+    id: "belgium", name: "벨기에", title: "맥주가 문화유산인 나라", types: ["beer"], at: [4.6, 50.7], size: 0.22, europe: true,
+    story: "수도사들이 빚던 맥주부터 과일 맥주까지 약 1,500가지 맥주가 있어요. 2016년 벨기에의 맥주 문화가 유네스코 무형유산이 됐어요.",
+    make: ["맥아에 밀·설탕·향신료 등을 자유롭게 더한다", "개성 있는 효모로 발효한다", "병 안에서 한 번 더 발효하기도 한다"],
+    taste: "과일·향신료처럼 화려한 맥주가 많고, 깔끔한 라거도 있어요.",
+    tip: "맥주마다 전용 잔이 따로 있는 걸로도 유명해요.",
+    drinks: ["stella-artois"],
+  },
+  {
+    id: "germany", name: "독일", title: "맥주 순수령의 나라", types: ["beer"], at: [10.6, 50.6], size: 0.3, europe: true,
+    story: "1516년 바이에른에서 '맥주에는 보리·홉·물만 쓴다'는 법을 정했어요. 이게 유명한 맥주 순수령이에요.",
+    make: ["보리를 싹 틔워 맥아로 만든다", "맥아 물을 끓이며 홉을 넣는다", "차가운 곳에서 천천히 발효한다 (라거)"],
+    taste: "구수한 빵 같은 맥아 맛과 깔끔한 끝맛.",
+    tip: "라거는 차갑게 천천히, 에일은 따뜻하게 빨리 발효한 맥주예요.",
+    drinks: [],
+  },
+  {
+    id: "czech", name: "체코", title: "황금빛 맥주의 탄생지", types: ["beer"], at: [15.4, 49.8], size: 0.24, europe: true,
+    story: "1842년 플젠에서 요제프 그롤이 세계 최초의 황금빛 라거 '필스너'를 만들었어요. 지금 우리가 마시는 맥주 대부분의 조상이에요.",
+    make: ["부드러운 물과 밝게 말린 맥아를 쓴다", "향긋한 자츠(Saaz) 홉을 넣는다", "차갑게 숙성해 맑게 만든다"],
+    taste: "필스너는 쌉쌀하고 깔끔해요. 흑맥주는 캐러멜처럼 달콤하고요.",
+    tip: "이름에 '필스너'가 있으면 플젠 스타일이라는 뜻이에요.",
+    drinks: ["kozel-dark"],
+  },
+  {
+    id: "france", name: "프랑스", title: "와인의 교과서", types: ["wine", "spirit"], at: [2.3, 46.6], size: 0.36, europe: true,
+    story: "보르도·부르고뉴·샹파뉴 같은 지역 이름이 그대로 와인 이름이 됐어요. 땅과 날씨가 맛을 만든다는 '테루아' 생각이 여기서 자랐어요.",
+    make: ["포도를 수확해 으깬다", "레드는 껍질째, 화이트는 즙만 발효한다", "오크통이나 탱크에서 숙성한다"],
+    taste: "보르도는 묵직하고, 부르고뉴는 섬세하고, 샹파뉴는 기포가 톡톡 터져요.",
+    tip: "와인을 증류해 나무통에서 재우면 코냑이에요. 루멕 '외로운 사람들'에 헤네시 코냑이 들어가요.",
+    drinks: ["lonely-people"],
+  },
+  {
+    id: "italy", name: "이탈리아", title: "식전주의 나라", types: ["wine", "spirit"], at: [12.4, 43.0], size: 0.3, europe: true,
+    story: "거의 모든 지역에서 포도를 키워요. 저녁 먹기 전에 가볍게 한잔하는 '아페리티보' 문화 덕분에 쌉쌀한 리큐르도 많아요.",
+    make: ["지역마다 다른 토종 포도를 쓴다", "발효해 와인을 만든다", "허브·과일을 술에 담가 리큐르도 만든다"],
+    taste: "새콤하고 음식과 잘 어울리는 와인, 쌉쌀한 캄파리, 아몬드 향 디사론노.",
+    tip: "쌉쌀한 술을 식사 전에 마시면 입맛이 돋아요. 그래서 '식전주'라고 해요.",
+    drinks: ["campari-tonic", "lonely-people"],
+  },
+  {
+    id: "spain", name: "스페인", title: "여름 와인의 나라", types: ["wine"], at: [-3.8, 40.2], size: 0.34, europe: true,
+    story: "넓은 포도밭과 뜨거운 햇살의 나라예요. 남쪽 헤레스의 셰리 와인을 담았던 통은 위스키를 숙성하는 데 쓰여요.",
+    make: ["햇볕에 잘 익은 포도를 딴다", "발효해 와인을 만든다", "셰리는 알코올을 더해 통에서 천천히 숙성한다"],
+    taste: "진하고 따뜻한 레드, 견과·말린 과일 같은 셰리.",
+    tip: "위스키 이름에 '셰리 캐스크'가 있으면 셰리를 담았던 통에서 재웠다는 뜻이에요.",
+    drinks: ["tinto-de-verano", "tamnavulin-sherry"],
+  },
+  {
+    id: "georgia", name: "조지아", title: "8천 년 전, 와인의 고향", types: ["wine"], at: [43.4, 42.0], size: 0.75,
+    story: "기원전 6000년쯤의 항아리 조각에서 와인 흔적이 나왔어요. 지금까지 알려진 가장 오래된 포도 와인 증거예요.",
+    make: ["포도를 으깬다", "'크베브리'라는 큰 흙항아리에 담는다", "항아리를 땅에 묻고 발효한다"],
+    taste: "화이트 포도를 껍질째 발효해 주황빛이 도는 '오렌지 와인'이 유명해요.",
+    tip: "크베브리로 와인을 빚는 방법은 유네스코 무형유산이에요.",
+    drinks: [],
+  },
+  {
+    id: "iraq", name: "메소포타미아", title: "맥주를 노래한 사람들", types: ["beer"], at: [44.6, 32.6], size: 0.8,
+    story: "지금의 이라크 땅에 살던 수메르 사람들은 맥주의 여신 닌카시를 노래했어요. 기원전 1800년쯤 적힌 그 노래에 맥주 만드는 과정이 담겨 있어요.",
+    make: ["보리로 빵을 구워 부순다", "물과 섞는다", "자연 효모로 발효한다"],
+    taste: "지금 맥주와 달리 걸쭉하고 홉의 쓴맛이 없었을 거예요.",
+    tip: "홉은 훨씬 나중에 들어왔어요. 그전엔 대추야자나 꿀로 맛을 냈어요.",
+    drinks: [],
+  },
+  {
+    id: "japan", name: "일본", title: "스코틀랜드에서 배워 온 섬세함", types: ["whisky", "beer"], at: [137.6, 36.2], size: 0.6,
+    story: "1923년 도리이 신지로가 야마자키에 일본 첫 본격 증류소를 세우기 시작했어요. 스코틀랜드에서 위스키를 배워 온 다케쓰루 마사타카가 함께했어요.",
+    make: ["스카치처럼 보리 맥아를 증류한다", "여러 종류의 통을 쓴다 (일본 참나무 미즈나라도)", "섬세하게 섞어 균형을 맞춘다"],
+    taste: "꽃·과일처럼 부드럽고 은은한 나무 향.",
+    tip: "탄산수를 섞은 '하이볼'은 음식과 함께 마시기 좋아요.",
+    drinks: ["kaku-highball", "asahi-super-dry"],
+    areas: [
+      { id: "suntory", name: "산토리", note: "일본 위스키를 시작한 회사. 셋 다 산토리 위스키예요", pins: [
+        { id: "yamazaki", at: [135.67, 34.89], place: "야마자키 증류소 (오사카·교토 사이)" },
+        { id: "hibiki-harmony", at: [136.87, 34.98], place: "야마자키·하쿠슈·지타 원액을 섞음" },
+        { id: "suntory-old", at: [135.5, 34.69], place: "오사카 · 산토리의 고향" },
+      ] },
+    ],
+  },
+  {
+    id: "kentucky", name: "켄터키", title: "달콤한 버번의 고향", types: ["whisky"], at: [-85.2, 37.5], size: 0.8,
+    story: "버번은 미국에서만 만들 수 있고, 대부분이 켄터키에서 나와요. '버번'이라는 이름을 쓰려면 지켜야 할 규칙이 법으로 정해져 있어요.",
+    make: ["옥수수를 51% 이상 쓴다", "발효해 증류한다", "속을 까맣게 태운 새 오크통에서 재운다"],
+    taste: "캐러멜·바닐라처럼 달콤하고 진해요.",
+    tip: "달콤한 맛은 태운 새 나무통에서 나와요. 설탕이나 색소는 넣지 않아요.",
+    drinks: [],
+    areas: [
+      { id: "bourbon", name: "켄터키 버번", note: "셋 다 켄터키 한가운데 모여 있어요", pins: [
+        { id: "makers-mark", at: [-85.35, 37.65], place: "로레토" },
+        { id: "woodford-reserve", at: [-84.81, 38.11], place: "버세일스" },
+        { id: "wildturkey-rarebreed", at: [-84.85, 38.03], place: "로렌스버그" },
+      ] },
+    ],
+  },
+  {
+    id: "caribbean", name: "카리브해", title: "사탕수수가 만든 럼", types: ["spirit"], at: [-75.5, 20.6], size: 0.8,
+    story: "설탕을 만들고 남은 당밀을 발효해 럼을 만들었어요. 바카디는 1862년 쿠바 산티아고에서 시작했어요.",
+    make: ["사탕수수 즙이나 당밀을 발효한다", "증류한다", "바로 담거나 나무통에서 재운다"],
+    taste: "흰 럼은 가볍고 깔끔하고, 오래 재운 럼은 캐러멜처럼 달콤해요.",
+    tip: "럼에 콜라를 섞으면 럼콕이에요.",
+    drinks: ["rum-coke", "espresso-martini"],
+  },
+];
+
+// 번호 붙인 핀 목록 (지역 안에서 1부터)
+export type NumPin = Pin & { no: number; region: string; area: string };
+export const PINS: NumPin[] = REGIONS.flatMap((r) => (r.areas ?? []).flatMap((a) => a.pins.map((p, i) => ({ ...p, no: i + 1, region: r.id, area: a.id }))));
+// 지역이 둘 이상이라 두 단계로 보여 주는 나라의 지역들
+export const AREAS = REGIONS.flatMap((r) => ((r.areas?.length ?? 0) > 1 ? r.areas!.map((a) => ({ ...a, region: r.id })) : []));

@@ -1,0 +1,173 @@
+/* ── 루멕 옷 가게 (RumegShop.tsx) ──
+   첫 창 = 라운지 위 팀 사진 → 누르면 경기장 페이지(반팔 11벌) → 반팔 누르면 경기장이 왼쪽으로 비켜나고 오른쪽 정보 칸 → 카트 · 주문서 · 완료 = 전체 화면 (2026-12-02)
+   그 전 CSS: 점선 휴대폰 틀 art/shop/RumegShop.phone.* · 회전문 RumegShop.spin.* · 포메이션 RumegShop.team.* · 아이폰 RumegShop.iphone.* · 상세 전체 페이지 RumegShop.detailpage.* (.backup.txt) */
+
+/* 카트·주문서·완료 화면 (라운지와 같은 바탕) */
+.screen {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  background: #ebe7df;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: #111;
+  user-select: none;
+}
+.back { position: absolute; top: 14px; left: 12px; z-index: 5; color: #1a1a1a; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+.art { width: 100%; height: 100%; object-fit: contain; display: block; } /* 옷·모델 사진 (임시 그림도) */
+
+/* 첫 창 = 팀 사진 뒤 바탕 (라운지를 살짝 어둡게, 바깥 누르면 닫힘) */
+.popBg { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(30, 25, 20, .32); animation: popIn .22s ease both; }
+@keyframes popIn { from { opacity: 0; } }
+@keyframes popUp { from { transform: translateY(14px) scale(.96); opacity: 0; } }
+/* 첫 창 = 팀 사진 한 장만 (2026-12-02 사장님 "테두리 없이 모서리 90도") — 바탕·여백·버튼 없음, 사진 오른쪽 위에 얇은 "click the photo"
+   크기 = 화면 폭 · 화면 높이 92% · 367px 중 작은 쪽에 맞춤 (사진 비율 1213:880). 그 전 = 파랑→보라 창 안에 사진 + 아래 굵은 글씨 */
+.photoWin { position: absolute; /* 자리(left·top) = RumegShop.tsx 가 옷 그림 위로 계산, 못 찾으면 가운데 */ width: min(100%, calc(92dvh * 1213 / 880), 440px); /* 2026-12-02 사장님 "너무 크다 1/3로" 1100→367px → "조금만 더 키워" 440px. 폰은 아래 250px */ box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: popUp .28s cubic-bezier(.2, .9, .3, 1.2) both; container-type: inline-size; }
+@media (max-width: 600px) { .photoWin { width: min(100%, 250px); } } /* 폰은 창 더 작게 (2026-12-02 사장님) */
+.teamPhoto { display: block; width: 100%; aspect-ratio: 1213 / 880; /* 사진이 다 받아지기 전에도 크기가 정해져 있게 (창 자리 계산) */ padding: 0; border: none; border-radius: 0; overflow: hidden; background: none; cursor: pointer; }
+.teamPhoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.teamPhotoSoon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 1213 / 880; background: linear-gradient(180deg, #2f6b35, #1f4d26); color: #fff; font-family: var(--f-outfit), sans-serif; }
+.teamPhotoSoon b { font-size: clamp(26px, 6cqw, 52px); font-weight: 800; }
+.teamPhotoSoon span { font-size: clamp(11px, 1.8cqw, 15px); letter-spacing: .14em; opacity: .8; }
+.clickPhoto {
+  position: absolute; bottom: clamp(4px, 1.6cqw, 14px); left: clamp(6px, 2.4cqw, 22px); z-index: 2; /* 왼쪽 아래 (2026-12-02 사장님, 그 전 오른쪽 아래 ← 왼쪽 위 ← 오른쪽 위) */ padding: 4px 6px; border: none; background: none; cursor: pointer;
+  color: rgba(255, 255, 255, .84); /* 살짝 연하게 (2026-12-02 사장님, 그 전 #fff → .72 → "조금만 더 진하게" .84) */ font: 300 clamp(13px, 2.1cqw, 19px)/1 var(--f-outfit), sans-serif; letter-spacing: .06em; text-shadow: 0 1px 8px rgba(0, 0, 0, .6);
+  animation: blink 2.4s ease-in-out infinite;
+}
+.clickPhoto:hover { animation-play-state: paused; opacity: 1; }
+@media (max-width: 600px) { .clickPhoto { font-size: 11px; } } /* 폰 글씨 13 → 11px (2026-12-02 사장님) — .clickPhoto 보다 뒤에 있어야 적용됨 */
+.photoX { position: absolute; top: clamp(4px, 1.4cqw, 12px); right: clamp(4px, 1.6cqw, 14px); z-index: 2; width: 30px; height: 30px; padding: 6px; border: none; border-radius: 50%; background: none; color: #fff; cursor: pointer; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .6)); }
+.photoX svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.photoX:hover, .photoX:focus-visible { background: rgba(0, 0, 0, .25); outline: none; }
+@keyframes blink { 0%, 100% { opacity: 0; } 30%, 65% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .clickPhoto { animation: none; } }
+
+/* ── 경기장 페이지 (2026-12-02 사장님 레퍼런스 = 축구팀 포메이션 그림) ──
+   어두운 초록 바탕 가운데 경기장(가로:세로 64:100, 화면 높이에 맞춤) — 잔디 줄무늬 + 흰 선 + 가운데 루멕 로고 흐리게 + 반팔 11벌
+   그 전(같은 날) = 주머니에서 튀어나오는 아이폰 (CSS = art/shop/RumegShop.iphone.module.css.backup.txt) */
+.screenTeam { background: radial-gradient(ellipse at 50% 40%, #2f6d2b 0%, #1d4a1c 70%, #153815 100%); }
+.backLight { color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); } /* 잔디 위라 홈·← 흰색 */
+.screenTeam { --info: min(440px, 40vw); } /* 오른쪽 정보 칸 폭 (컴퓨터) */
+.teamPage { position: absolute; inset: 0; overflow-y: auto; transition: transform .45s cubic-bezier(.2, .8, .2, 1); display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 34px 12px 48px; } /* 제목+경기장 통째로 조금 위로 (2026-12-02 사장님, 그 전 위 64 · 아래 18px) */
+/* 정보 칸이 열리면 제목+경기장이 왼쪽으로 = 칸을 뺀 나머지 자리의 가운데 (칸 폭의 반만큼) */
+.teamAside { transform: translateX(calc(var(--info) / -2)); }
+.teamAside .pitch { max-width: calc(100vw - var(--info) - 40px); } /* 좁은 화면에서 경기장이 칸 밑으로 안 들어가게 */
+/* 제목: 작은 줄 = Outfit 얇게 띄워서, 큰 줄 = Anton (라운지 "Lounge" 글꼴) 흰색 (2026-12-02 사장님 "RUMEG 25/26 STARTING XI" → 2026-12-04 "RUMEG 25/26 Summer · CLOTHES XI") */
+.xiTitle { margin: 0 0 clamp(8px, 1.6vh, 16px); display: flex; flex-direction: column; align-items: center; color: #fff; text-align: center; line-height: 1; text-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.xiTitle span { font: 400 clamp(13px, 2.2vh, 20px)/1 var(--f-outfit), sans-serif; letter-spacing: .14em; }
+.xiTitle b { margin-top: .12em; font-size: clamp(34px, 7.4vh, 68px); font-weight: 400; letter-spacing: .02em; }
+.pitch {
+  position: relative; flex: none; width: min(100%, calc((100dvh - 90px - clamp(55px, 11.2vh, 104px)) * .64), 620px); aspect-ratio: .64; /* 제목 높이만큼 빼고 화면에 맞춤 */
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 160, .16), rgba(0, 0, 0, .16) 80%), /* 가운데 밝게 · 가장자리 어둡게 */
+    repeating-linear-gradient(180deg, #5fa83d 0 8.33%, #6cb547 8.33% 16.66%); /* 잔디 가로 줄무늬 12줄 */
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  container-type: inline-size;
+}
+.pitchLines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 2px; }
+.pitchLines * { vector-effect: non-scaling-stroke; }
+.pitchLogo { position: absolute; left: 50%; top: 50%; width: 78%; transform: translate(-50%, -50%); opacity: .2; pointer-events: none; user-select: none; } /* 루멕 로고 흐리게 (레퍼런스의 팀 로고 자리) */
+/* 반팔 한 벌 = 옷 사진 (자리 = 가운데 기준), 차례로 톡 떨어지듯 나타남, 마우스 올리면 살짝 커짐 */
+.kit { position: absolute; width: 22.5%; /* 2026-12-02 사장님 "옷 크기 좀 더 키워" (그 전 19%) */ aspect-ratio: 1000 / 779; padding: 0; border: none; background: none; cursor: pointer; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .35)); transition: transform .18s ease; animation: kitIn .45s cubic-bezier(.2, .9, .3, 1.3) both; }
+.kit:hover, .kit:focus-visible { transform: translate(-50%, -50%) scale(1.14); outline: none; }
+@keyframes kitIn { from { opacity: 0; transform: translate(-50%, -80%) scale(.7); } }
+
+/* 오른쪽 위 손그림 카트 (경기장 = 흰색) · 담은 개수 주황 동그라미 */
+.cartBtn { position: absolute; top: 12px; right: 12px; z-index: 5; width: 58px; height: 50px; padding: 4px; border: none; border-radius: 14px; background: none; color: #1f1b18; cursor: pointer; }
+.cartBtn svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cartBtn:hover, .cartBtn:focus-visible { background: rgba(31, 27, 24, .07); outline: none; }
+.cartLight { color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+.cartLight:hover, .cartLight:focus-visible { background: rgba(255, 255, 255, .12); }
+.cartNum { position: absolute; top: 2px; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #b5501f; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ── 정보 칸 (2026-12-02 사장님 "페이지 옮기지 말고 경기장 왼쪽 · 오른쪽에 상품 정보") ──
+   컴퓨터 = 오른쪽 끝 세로 칸(라운지색)이 오른쪽에서 밀려 들어옴 / 폰 = 아래에서 올라오는 칸 (아래 @media)
+   닫힐 땐 다시 밖으로 미끄러져 나간 뒤 숨김(visibility) — 그 전 = 따로 넘어가는 상세 페이지 */
+.info { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; width: var(--info); background: #ebe7df; transform: translateX(100%); visibility: hidden; transition: transform .45s cubic-bezier(.2, .8, .2, 1), visibility 0s .45s; }
+.infoOpen { transform: none; visibility: visible; box-shadow: -14px 0 40px rgba(0, 0, 0, .35); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.infoScroll { position: absolute; inset: 0; overflow-y: auto; padding: 76px 28px 40px; } /* 위 76px = 카트 버튼 자리 */
+.screenInfo .cartLight { color: #1f1b18; filter: none; } /* 컴퓨터: 카트가 밝은 칸 위에 오니 검게 */
+.detailArt { width: min(100%, calc(34dvh * 1000 / 779)); margin: 0 auto 22px; aspect-ratio: 1000 / 779; padding: 6%; border-radius: 8px; background: #fff; } /* 옷 사진 = 화면 높이 34%까지 */
+.info .title { font-size: 30px; }
+.detailInfo { display: flex; flex-direction: column; }
+.small { font-size: 12px; letter-spacing: .12em; color: #777; font-weight: 600; }
+.price { font-size: 20px; font-weight: 600; }
+.label { margin-top: 26px; margin-bottom: 10px; font-size: 12px; letter-spacing: .12em; font-weight: 700; }
+.details { margin-top: 28px; padding-top: 18px; border-top: 1px solid #aaa; list-style: none; font-size: 13px; color: #555; line-height: 1.9; }
+.toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 16px; background: #111; color: #fff; padding: 14px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; animation: popIn .25s ease; }
+.toast button { background: none; border: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* ── 카트·주문서·완료: 세로로 스크롤되는 한 장 ── */
+.page { position: absolute; inset: 0; overflow-y: auto; padding: 96px 24px 64px; }
+.title { font-size: clamp(30px, 4vw, 46px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 8px 0 10px; }
+.desc { margin-top: 18px; font-size: 15px; line-height: 1.7; color: #333; }
+/* 받는 방법 고르기 버튼 */
+.methods { display: flex; gap: 8px; flex-wrap: wrap; }
+.sizeBtn { min-width: 52px; height: 44px; padding: 0 14px; border: 1.5px solid #111; border-radius: 999px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sizeBtn:hover { background: #fff; }
+.sizeOn, .sizeOn:hover { background: #111; color: #fff; }
+/* 품절 사이즈 = 흐리게 + 글자 가운데 줄 + 못 누름 (2026-12-04 사장님 "없는 거는 중간에 줄 그어서 품절처리") */
+.sizeOut, .sizeOut:hover { border-color: #bbb; background: transparent; color: #aaa; text-decoration: line-through; text-decoration-thickness: 1.5px; cursor: not-allowed; }
+/* 개수 − 1 + */
+.qty { display: inline-flex; align-items: center; align-self: flex-start; border: 1.5px solid #111; border-radius: 999px; height: 40px; }
+.qty button { width: 40px; height: 100%; border: none; background: none; font-size: 18px; cursor: pointer; }
+.qty button:disabled { color: #bbb; cursor: not-allowed; } /* 남은 개수까지 담으면 + 흐리게 (2026-12-04) */
+.qty span { min-width: 28px; text-align: center; font-weight: 600; }
+/* 검은 큰 버튼 (구매하기 · 주문 완료 · 가게로 돌아가기) */
+.mainBtn { margin-top: 28px; height: 56px; width: 100%; border: none; border-radius: 999px; background: #111; color: #fff; font: inherit; font-size: 15px; font-weight: 700; letter-spacing: .06em; cursor: pointer; }
+.mainBtn:hover { background: #333; }
+.mainBtn:disabled { background: #777; cursor: default; }
+.subBtn { margin-top: 20px; height: 48px; padding: 0 22px; border: 1.5px solid #111; border-radius: 999px; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.warn { margin-top: 10px; color: #b3261e; font-size: 14px; font-weight: 600; }
+
+/* 카트·주문서·완료 = 가운데 좁은 한 줄 */
+.panel { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; }
+.empty { margin-top: 24px; font-size: 15px; color: #555; }
+.lines { list-style: none; margin-top: 16px; border-top: 1.5px solid #111; }
+.line { display: flex; gap: 16px; padding: 18px 0; border-bottom: 1px solid #aaa; align-items: center; }
+.lineThumb { width: 84px; height: 84px; flex: none; background: #ececec; border-radius: 14px; padding: 8px; }
+.lineText { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.lineText .qty { height: 34px; }
+.lineText .qty button { width: 34px; }
+.lineRight { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; font-weight: 600; font-size: 14px; }
+.remove { background: none; border: none; font-size: 15px; color: #777; cursor: pointer; }
+.total { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 0 0; font-size: 15px; }
+.total strong { font-size: 22px; }
+
+/* 주문서 */
+.summary { list-style: none; margin-top: 16px; border-top: 1.5px solid #111; border-bottom: 1px solid #aaa; padding: 12px 0; font-size: 14px; line-height: 2; }
+.summary li { display: flex; justify-content: space-between; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+.field input, .field textarea {
+  font: inherit; font-size: 16px; font-weight: 400; letter-spacing: 0; /* 16px = 아이폰 자동 확대 방지 */
+  padding: 12px 14px; border: 1.5px solid #111; border-radius: 12px; background: #f4f4f4; resize: vertical;
+}
+.field input:focus, .field textarea:focus { outline: none; background: #fff; }
+.note { margin-top: 22px; font-size: 13px; color: #555; line-height: 1.6; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.doneBox { margin-top: 12vh; text-align: center; }
+
+@media (max-width: 600px) {
+  .back { top: 10px; left: 6px; }
+  .page { padding: 72px 18px 48px; }
+  .cartBtn { width: 50px; height: 44px; top: 8px; right: 8px; }
+}
+/* 정보 창 뒤 어둡게 + 바깥 누르면 닫기 · 창 ✕ = 폰에서만 (컴퓨터에선 안 보임) */
+.infoBg { display: none; }
+.infoX { display: none; }
+/* 폰·좁은 화면 (2026-12-02 사장님 "비동기 창으로"): 경기장은 그대로, 정보 = 화면 가운데 뜨는 창 (모서리 6px, 뒤 어둡게, 살짝 커지며 나타남)
+   그 전(같은 날) = 아래에서 올라오는 칸 (CSS = art/shop/RumegShop.sheet.module.css.backup.txt) */
+@media (max-width: 760px) {
+  .teamAside { transform: none; }
+  .teamAside .pitch { max-width: none; }
+  .infoBg { display: block; position: absolute; inset: 0; z-index: 3; background: rgba(20, 16, 12, .45); opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+  .infoBgOn { opacity: 1; pointer-events: auto; }
+  .info { top: 50%; left: 50%; right: auto; bottom: auto; width: min(calc(100% - 32px), 400px); height: min(78dvh, 640px); border-radius: 6px; overflow: hidden; opacity: 0; transform: translate(-50%, -46%) scale(.96); transition: transform .25s ease, opacity .25s ease, visibility 0s .25s; }
+  .infoOpen { opacity: 1; transform: translate(-50%, -50%); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); transition: transform .28s cubic-bezier(.2, .9, .3, 1.2), opacity .25s ease; }
+  .infoScroll { padding: 46px 18px 28px; } /* 위 46px = ✕ 자리 */
+  .infoX { display: block; position: absolute; top: 8px; right: 8px; z-index: 2; width: 32px; height: 32px; padding: 7px; border: none; border-radius: 50%; background: none; color: #1f1b18; cursor: pointer; }
+  .infoX svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .infoX:hover, .infoX:focus-visible { background: rgba(31, 27, 24, .08); outline: none; }
+  .screenInfo .cartLight { color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); } /* 폰은 카트가 잔디 위 그대로 흰색 */
+  .detailArt { width: min(100%, calc(24dvh * 1000 / 779)); }
+}
+
+@media (prefers-reduced-motion: reduce) { .popBg, .photoWin, .kit, .toast { animation: none; } .teamPage, .info, .infoOpen, .infoBg { transition: none; } }

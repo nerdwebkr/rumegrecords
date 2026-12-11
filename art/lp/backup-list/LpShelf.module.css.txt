@@ -1,0 +1,188 @@
+/* ── 루멕 LP장 (레퍼런스: 음반 웹진 The Blimp — 회색 바탕, 모서리 표시 칸, 굵은 제목, 작은 고정폭 글씨) ── */
+
+.room, .vars { /* .vars = 판 창을 목록 화면 밖(사진 화면)에서 띄울 때 같은 색 쓰려고 (2026-11-29) */
+  --bg: #d5d4d0;    /* 바탕 회색 */
+  --ink: #141414;   /* 글씨 */
+  --dark: #171717;  /* 머리 검은 띠 */
+  --line: #a8a7a2;  /* 칸 나누는 얇은 선 */
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Malgun Gothic", monospace; /* 작은 글씨 (한글은 기본 고딕) */
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+.room { position: fixed; inset: 0; z-index: 110; overflow-y: auto; background: var(--bg); } /* 목록 화면 = 사진 화면(100) 위 */
+
+/* ── 머리: 검은 띠 + 아주 큰 글씨 ── */
+.head { position: relative; background: var(--dark); color: var(--bg); padding: 10px 16px 6px; }
+.back { position: absolute; top: 2px; left: 4px; z-index: 2; color: var(--bg); } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+.mast {
+  display: flex; justify-content: space-between; align-items: flex-end;
+  font-size: clamp(36px, 6vw, 80px); line-height: .82; letter-spacing: -.01em; /* 2026-11-10 사장님 "생각보다 커" → 예전 clamp(54px, 11vw, 150px)의 절반쯤 */
+  padding: 46px 0 0; /* 위는 ← · 홈 자리 */
+}
+.headSub {
+  display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px;
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; color: #a9a8a3; /* "2026.11 업데이트" — 2026-11-10 11px → 9.5px */
+}
+
+/* ── 분류 탭: 검은 띠에 이어서, 내려도 맨 위에 붙어 있음 ── */
+.tabs {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 6px 14px; /* 탭 사이 간격 (2026-11-10 사장님 "너무 다닥다닥" → 22px로 넓혔다가 "살짝만 줄여줘" → 14px) */
+  background: var(--dark); padding: 6px 12px 10px;
+  border-bottom: 1px solid #000;
+}
+.tab {
+  background: none; border: none; cursor: pointer; padding: 4px 8px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: .04em; color: #bdbcb7;
+}
+.tab:hover { color: #fff; }
+.tabOn, .tabOn:hover { background: var(--bg); color: var(--ink); } /* 지금 탭 = 밝게 뒤집기 */
+
+/* 지금 탭 이름 줄 + 검색창: 한 줄에 왼쪽·오른쪽 (좁으면 검색창이 아래 줄로) */
+.sectionRow {
+  display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap;
+  gap: 10px 20px; padding: 16px 16px 4px;
+}
+.section { font-family: var(--mono); font-size: 12px; letter-spacing: .05em; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 18px; }
+/* 줄 세우기 버튼 (가수 이름순 · 최신순): 지금 고른 쪽만 진하게 + 밑줄 */
+/* 탭 이름 ("11월, 루멕 직원들이 고른 LP" 등): 크고 굵게 (2026-11-10 12px → 16px 굵게) */
+.sectionTitle { font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+.sorts { display: inline-flex; gap: 12px; }
+.sorts button {
+  background: none; border: none; padding: 2px 0; cursor: pointer;
+  font: inherit; color: #77756f;
+}
+.sorts button:hover { color: var(--ink); }
+.sorts .sortOn { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+/* 검색창: 밑줄 하나만 있는 칸 */
+.search { position: relative; flex: 0 1 280px; min-width: 200px; }
+.search input {
+  width: 100%; padding: 6px 26px 6px 2px; border: none; border-bottom: 1px solid var(--ink); border-radius: 0;
+  background: transparent; color: var(--ink); outline: none;
+  font-family: var(--mono); font-size: 13px; letter-spacing: .03em;
+  -webkit-appearance: none; appearance: none;
+}
+.search input::placeholder { color: #85847f; }
+.search input::-webkit-search-cancel-button { display: none; } /* 브라우저 기본 ✕ 대신 아래 ✕ 하나만 */
+.search button {
+  position: absolute; right: 0; bottom: 4px; background: none; border: none; cursor: pointer;
+  font-size: 13px; color: var(--ink); padding: 2px 4px;
+}
+.note { font-family: var(--mono); font-size: 13px; padding: 24px 16px; }
+
+/* ── 판 칸들: 컴퓨터 5줄 → 화면 좁아지면 4·3·2줄 ── */
+/* 칸 사이는 얇은 선으로만 나눔 (2026-11-10 사장님 "ㄱ·ㄴ 모서리 표시 없애고 얇은 선으로")
+   선 = 전체 상자의 위·왼쪽 선 + 칸마다 오른쪽·아래 선 → 칸끼리 맞닿아 한 줄짜리 격자가 됨 */
+.grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: row dense; /* 큰 칸 옆 빈자리를 작은 칸이 채움 */
+  margin: 10px 16px 48px;
+  border-top: 1px solid var(--line); border-left: 1px solid var(--line);
+}
+
+/* 판 한 칸 */
+.card {
+  position: relative; display: flex; flex-direction: column; gap: 6px;
+  aspect-ratio: 10 / 9; padding: 12px 12px 10px; min-width: 0;
+  text-align: left; color: inherit; font: inherit; cursor: pointer;
+  background: transparent; border: none;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  transition: background-color .15s;
+}
+.card:hover { background-color: rgba(0, 0, 0, .045); }
+/* 추천 맨 앞 큰 칸: 가로 2칸 × 세로 2칸 */
+.big { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; padding: 14px 16px; }
+
+/* 칸 맨 위 작은 글씨: 분류 · PICK */
+.cardTop {
+  display: flex; justify-content: space-between; gap: 6px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
+}
+.pickMark { white-space: nowrap; }
+/* 제목 = "가수 – 앨범" 아주 굵게(기기 기본 고딕), 길면 4줄까지 */
+.cardTitle {
+  font-weight: 800; letter-spacing: -.02em;
+  font-size: clamp(14px, 1.35vw, 19px); line-height: 1.08; text-transform: uppercase;
+  word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
+.big .cardTitle { font-size: clamp(24px, 3.2vw, 44px); -webkit-line-clamp: 3; }
+/* 맨 아래: 왼쪽 연도·직원, 오른쪽 표지 */
+.cardFoot {
+  margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px;
+  min-height: 0; flex: 1;
+}
+.cardMeta {
+  display: flex; flex-direction: column; gap: 2px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: .04em; white-space: nowrap;
+}
+.cardCover {
+  width: 52%; max-height: 100%; aspect-ratio: 1; object-fit: cover; display: block; align-self: flex-end;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  transition: transform .2s ease;
+}
+.big .cardCover { width: 50%; }
+.card:hover .cardCover { transform: translateY(-3px); }
+
+/* ── 판 누르면 뜨는 창 ── */
+.modalBg {
+  position: fixed; inset: 0; z-index: 120; /* 사진·목록 화면 위, 오른쪽 위 곡 창(130) 아래 */
+  background: rgba(12, 12, 12, .62);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .18s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+.modal {
+  position: relative; width: 100%; max-width: 900px; max-height: calc(100svh - 32px); overflow-y: auto;
+  display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start;
+  background: #e2e1dd; padding: 28px; box-shadow: 0 18px 50px rgba(0, 0, 0, .4);
+  animation: rise .22s ease;
+}
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+.modalClose {
+  position: absolute; top: 8px; right: 10px; background: none; border: none; cursor: pointer;
+  font-size: 20px; color: var(--ink); padding: 4px 6px;
+}
+.modalCover { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); position: sticky; top: 0; }
+.modalText { min-width: 0; }
+.modalTop { font-family: var(--mono); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.modalTitle { font-weight: 800; letter-spacing: -.02em; font-size: clamp(28px, 3.6vw, 42px); line-height: 1.05; margin-top: 10px; word-break: keep-all; overflow-wrap: anywhere; }
+.modalArtist { font-size: 15px; font-weight: 700; margin-top: 8px; }
+.modalIntro { font-size: 14.5px; line-height: 1.7; margin-top: 14px; word-break: keep-all; }
+
+/* 창 안 칸들 (대표곡 · 감상평 · 앨범 이야기): 위에 가는 선 + 작은 제목 */
+.block { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--ink); }
+.blockHead { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: .08em; margin-bottom: 8px; }
+.tracks { list-style: none; font-size: 14px; line-height: 1.8; }
+.tracks span { font-family: var(--mono); font-size: 11px; margin-right: 10px; color: #6b6a66; }
+/* 직원 감상평: 평론가 한 줄 평처럼 크게 + 오른쪽에 쓴 사람 */
+.review { border-top-width: 3px; }
+.reviewText { font-size: 17px; line-height: 1.65; font-weight: 600; word-break: keep-all; }
+.reviewer { font-family: var(--mono); font-size: 12px; text-align: right; margin-top: 8px; }
+.story { font-size: 14px; line-height: 1.75; word-break: keep-all; color: #2b2b2a; }
+
+/* ── 화면 크기별 ── */
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 820px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cardTitle { font-size: 15px; }
+  .big .cardTitle { font-size: 28px; }
+}
+@media (max-width: 640px) {
+  .modal { grid-template-columns: 1fr; gap: 18px; padding: 22px 18px; }
+  .modalCover { position: static; width: min(100%, 300px); margin: 6px auto 0; }
+}
+/* 폰: 2줄, 탭은 한 줄로 옆으로 밀기 */
+@media (max-width: 560px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 8px 12px 40px; }
+  .card { aspect-ratio: 4 / 5; }
+  .big { aspect-ratio: 1 / 1; grid-row: span 1; }
+  .cardTitle { font-size: 14px; }
+  .big .cardTitle { font-size: 26px; }
+  .big .cardCover { width: 55%; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { white-space: nowrap; flex: none; }
+  .search { flex: 1 1 100%; }
+  .search input { font-size: 16px; } /* 아이폰은 16px보다 작으면 누를 때 화면이 확대돼서 */
+}

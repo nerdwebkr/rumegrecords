@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 200 200"><line x1="15" y1="150" x2="185" y2="150"/><line x1="15" y1="80" x2="185" y2="80"/>
+<path d="M30 148 V110 q0-8 6-12 V88 h10 V98 q6 4 6 12 V148 Z"/><path d="M62 148 V105 q0-6 5-10 V85 h8 V95 q5 4 5 10 V148 Z"/><path d="M92 148 V112 l8-14 V86 h8 V98 l8 14 V148 Z"/><path d="M128 148 V102 q0-7 6-11 V86 h6 V91 q6 4 6 11 V148 Z"/><path d="M158 148 V115 q0-8 7-12 V92 h6 V103 q7 4 7 12 V148 Z"/>
+<path d="M40 78 V50 q0-6 5-10 V30 h8 V40 q5 4 5 10 V78 Z"/><path d="M75 78 V55 l6-12 V32 h8 V43 l6 12 V78 Z"/><path d="M112 78 V52 q0-6 4-9 V32 h8 V43 q4 3 4 9 V78 Z"/><path d="M150 78 V58 q0-8 6-12 V38 h6 V46 q6 4 6 12 V78 Z"/></svg>

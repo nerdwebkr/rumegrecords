@@ -1,0 +1,18 @@
+{
+  // Cloudflare Workers 설정 (배포 시 사용)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rumeg",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // 내 도메인 (2026-12-01, 가비아에서 산 rumegrecords.com → 네임서버를 Cloudflare 로). 배포하면 DNS 기록·https 인증서를 Cloudflare 가 자동으로 만듦
+  // 예전 workers.dev 주소(rumeg.audwls3904.workers.dev)는 끔 (2026-12-01 사장님). 다시 켜려면 true
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "rumegrecords.com", "custom_domain": true },
+    { "pattern": "www.rumegrecords.com", "custom_domain": true }
+  ]
+  // 환경변수(SUPABASE_URL 등)는 여기 적지 말고 `wrangler secret put 이름` 또는 대시보드에서 등록
+}

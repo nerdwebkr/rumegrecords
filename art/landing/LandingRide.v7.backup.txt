@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import styles from "./LandingRide.module.css";
+
+// ── 첫 화면(랜딩): 선을 그려 썰매 탄 산타를 루멕 문으로 보내기 ── 2026-11-27 사장님
+// "라인 라이더처럼" = 그린 선 위로 썰매가 미끄러지는 방식만 빌림 (그 게임의 캐릭터·그림·화면은 따라 하지 않음, 산타·가게는 Claude 가 직접 그림)
+// 왼쪽 아래 = 가게 외관 손그림(public/images/landing/shop.webp, art/landing_shop.js), 오른쪽 위 = 눈썰매 탄 두 아이 사진(사장님이 준 사진을 오림 kids.webp, art/landing_kids_photo.js — 그 전 손그림 art/landing_kids.js)
+//   (2026-11-27 사장님 "산타 대신 이 아이들로" — 그 전 산타 = santa.webp, art/landing_santa.js. 코드 안 이름 santa·ride 는 그대로 = 썰매 탄 아이들)
+// 아이들 머리 위 말풍선 "야르" + "(비탈길을 그려주세요.)" (2026-11-27 사장님 — 그 전 "루멕으로 보내주삼", 왼쪽 위 제목·설명은 뺌 art/landing/*.v1.backup.txt)
+// 손가락·마우스로 선을 그리면 다 그리자마자 산타가 출발 → 문에 닿으면 문 안으로 쏙 → 화면이 밝아지며 라운지(/main)
+// 떨어지거나 멈추면 산타만 제자리로 (그린 선은 남음, 다시 그리면 또 출발). "선 지우기" = 그린 선 다 지움
+// 사이트 주소(/)로 들어올 때마다 이 화면부터. /main 으로 바로 오면 건너뜀
+
+// 가게 그림 안 좌표 (art/landing_shop.js 의 800×440 그림 기준)
+const SHOP = { w: 800, h: 440 };
+const DOOR = { x1: 294, x2: 390, y1: 198, y2: 380 }; // 문
+const GROUND_Y = 393;                                // 인도 선 (산타가 미끄러지는 땅)
+// 은행나무 두 그루 = 사장님이 준 사진을 오린 것 (2026-11-27 "직접 그리지 말고 사진 크롭해서", art/landing_trees_photo.js → ginkgo1·2.webp, 바닥 = 줄기 밑동)
+// 루멕 오른쪽에 바짝 붙여 세움, 높이 = 가게 그림 높이 × h ("너무 크지 않게"). 부딪힘 = 사진의 안 투명한 자리 그대로 (그 전 손그림 한 그루 = art/landing_tree.js)
+const TREES = [
+  { src: "/images/landing/ginkgo1.webp", ratio: 196 / 610, h: 1.0 },
+  { src: "/images/landing/ginkgo2.webp", ratio: 259 / 702, h: 1.12 },
+];
+const SHOP_SCALE = 2 / 3; // 가게 그림 크기 (2026-11-27 사장님 "2/3 만큼 줄여주고")
+const SHOP_LEFT = 150;    // 루멕 왼쪽에 남기는 자리 (가게 그림 단위) = 마포갈비 창문 하나 보일 만큼 (2026-11-27 "루멕 조금 오른쪽으로, 마포갈비 창문 하나 보일 정도")
+// 루멕 왼쪽 옆 건물 "마포갈비" (2026-11-27 사장님 "간판 없이 그냥 화면 끝까지 선만 이어주면 돼") — 그림 파일 없이 SVG 선만:
+// 지붕(루멕 지붕 왼쪽 끝 높이 = 가게 그림 y 132, 처마 두 줄) + 루멕 쪽 벽 + 바닥 + 창문 하나, 인도 선(393 · 424)은 화면 왼쪽 끝까지. 좌표 = 가게 그림 800×440 기준 (왼쪽은 음수까지)
+// 썰매가 지붕 아래 · 루멕 벽(가게 그림 x 4) 왼쪽에 들어가면 "마포갈비 아주머니의 분노" 창 (그 전 간판 단 그림 = art/landing/landing_neighbor.v1.backup.txt)
+const NEIGHBOR = { roof: 132, wall: 4 };
+// 아이들 그림 칸 (art/landing_kids.js 의 X0·Y0·W·H, 단위 = 크기 R 의 1/14, 모자 꼭대기 ≈ -34) — 그림 한가운데(썰매 위) = 산타 자리, 썰매 날 바닥 = +12
+// 2026-11-27 사진(440×266)으로 바꿈: 폭 76 단위(보이는 크기만 키움, 부딪히는 크기 R 은 그대로), 썰매 바닥 ≈ +13.5 (그 전 손그림 칸 = x0 -26, y0 -40, w 50, h 56)
+const SANTA_BOX = { x0: -38, y0: -32.5, w: 76, h: 46 };
+// 처음 자리 (화면 비율) — 2026-11-27 사장님 "살짝 내리고"(0.15 → 0.32) → 같은 날 "애들 좀만 더 위로"(0.32 → 0.27)
+// 말풍선 = 꼬리가 왼쪽 아래(그림 폭 4%·높이 98.5%)라 아이들 오른쪽 위로 뜸 → 말풍선이 화면 오른쪽·위로 안 잘리게 아이들 자리를 안쪽·아래로 당김 (2026-11-27 "말풍선 안 잘리게")
+const bubbleW = (W: number) => Math.min(170, W * 0.42); // 2026-11-27 "말풍선 줄여주고" (그 전 260 · 50%)
+const HEAD = 2.35; // 아이들 모자 꼭대기 = 자리에서 R × 2.35 위 (사진 기준)
+// 말풍선이 아이들 사진과 안 겹치게: 꼬리 끝을 아이들 머리보다 R × 1.1 오른쪽, 6px 위로 (2026-11-27 "말풍선 그림과 안 겹치게 오른쪽으로")
+const BUB_DX = 1.1, BUB_GAP = 6;
+const startAt = (W: number, H: number, R: number) => {
+  const bw = bubbleW(W), bh = (bw * 378) / 519;
+  return { x: Math.min(W * (W < 700 ? 0.74 : 0.82), W - 12 - bw * 0.96 - R * BUB_DX), y: Math.max(H * (W < 700 ? 0.26 : 0.27), bh * 0.985 + R * HEAD + BUB_GAP + 10) };
+};
+
+type P = { x: number; y: number };
+type Seg = [P, P];
+type Ride = { p: P; v: P; ang: number; dir: number; mode: "wait" | "go" | "in" | "fail" | "angry"; t: number; still: number; inT: number };
+type Leaf = { x: number; y: number; vx: number; vy: number; a: number; va: number; t: number }; // 나무에 박을 때 떨어지는 은행잎
+
+export default function LandingRide() {
+  const router = useRouter();
+  const cvRef = useRef<HTMLCanvasElement>(null);
+  const [shop, setShop] = useState({ x: 0, y: 0, w: 0, h: 0 }); // 화면 안 가게 그림 자리 (px)
+  const [trees, setTrees] = useState<{ x: number; y: number; w: number; h: number }[]>([]); // 화면 안 은행나무 자리 (px)
+
+  const [angry, setAngry] = useState(false);                     // "마포갈비 아주머니의 분노" 창
+  const [shake, setShake] = useState(0);                         // 나무 흔들림 (박을 때마다 숫자를 올려 애니메이션을 다시 시작)
+  const [hitTree, setHitTree] = useState(-1);                     // 방금 박은 나무 (그 나무만 흔들림)
+  const [phase, setPhase] = useState<"play" | "in" | "out">("play");
+  const [miss, setMiss] = useState(false); // 방금 실패 → 말풍선 글씨 잠깐 바뀜
+  const [bubble, setBubble] = useState<{ x: number; y: number; r: number; w: number } | null>(null); // 말풍선 (산타가 기다릴 때만, 산타 머리 위)
+  const lines = useRef<P[][]>([]);         // 그린 선들
+  const ride = useRef<Ride | null>(null);
+  const api = useRef({ clear: () => {}, calm: () => {} });
+
+  useEffect(() => { router.prefetch("/main"); }, [router]);
+
+  useEffect(() => {
+    const cv = cvRef.current!, c = cv.getContext("2d")!;
+    let W = 0, H = 0, R = 14, raf = 0, last = performance.now(), drawing: P[] | null = null;
+    let sh = { x: 0, y: 0, w: 0, h: 0 }, trs: { x: number; y: number; w: number; h: number }[] = [], ground: Seg = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+    // 은행나무 사진의 투명도 지도 (작게 줄여 한 번 읽어 둠) → 썰매가 잎·줄기 위인지 확인
+    const alpha = TREES.map((t) => { const im = new Image(), m = { w: 0, h: 0, a: new Uint8ClampedArray(0) };
+      im.onload = () => { const w = 80, h = Math.round(w / t.ratio), cv2 = document.createElement("canvas"); cv2.width = w; cv2.height = h; const c2 = cv2.getContext("2d")!; c2.drawImage(im, 0, 0, w, h); const d = c2.getImageData(0, 0, w, h).data; m.a = new Uint8ClampedArray(w * h); for (let i = 0; i < w * h; i++) m.a[i] = d[i * 4 + 3]; m.w = w; m.h = h; };
+      im.src = t.src; return m; });
+    let leaves: Leaf[] = [];
+    const start = () => startAt(W, H, R);
+    const pic = new Image(); pic.src = "/images/landing/kids.webp";
+    const reset = (mode: Ride["mode"] = "wait") => { ride.current = { p: start(), v: { x: 0, y: 0 }, ang: 0, dir: -1, mode, t: 0, still: 0, inT: 0 }; setBubble({ ...start(), r: R, w: W }); };
+
+    // 화면 크기 → 가게 그림 크기·자리, 땅 선 (크기가 바뀌면 그린 선은 지움)
+    const fit = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 루멕 = 원래 자리 (왼쪽 끝 쪽, 2026-11-27 사장님 "원래 루멕으로 돌려주고"), 그 왼쪽 화면 끝까지 = 마포갈비 선, 오른쪽 = 은행나무
+      const w = Math.min(W < 700 ? W * 0.96 : W * 0.56, 820) * SHOP_SCALE, h = (w * SHOP.h) / SHOP.w;
+      sh = { x: (W < 700 ? 0 : W * 0.02) + (SHOP_LEFT * w) / SHOP.w, y: H - h - (W < 700 ? H * 0.06 : H * 0.05), w, h };
+      const gy = sh.y + (GROUND_Y / SHOP.h) * h;
+      ground = [{ x: -20, y: gy }, { x: sh.x + w, y: gy }]; // 땅 = 화면 왼쪽 끝(마포갈비 앞 인도) ~ 루멕 인도 끝 (그 밖은 떨어짐)
+      // 은행나무 두 그루: 루멕 오른쪽에 바짝 붙여 땅에 세움 (나무끼리 살짝 겹침). 화면 폭이 모자라면 둘 다 그만큼 작게
+      const sizes = TREES.map((t) => { const th = h * t.h; return { w: th * t.ratio, h: th }; });
+      const need = sizes.reduce((s, z) => s + z.w * 0.8, 0) + 4, room = W - (sh.x + w) - 6, k = Math.min(1, room / need);
+      let x = sh.x + w - sizes[0].w * 0.12 * k;
+      trs = sizes.map((z) => { const t = { x, y: gy + 2 - z.h * k, w: z.w * k, h: z.h * k }; x += z.w * k * 0.8; return t; });
+      setTrees(trs);
+      R = Math.max(13, Math.min(22, W / 55)); // 산타 크기 (2026-11-27 손그림으로 바꾸며 조금 키움, 그 전 10~16)
+      setShop(sh); lines.current = []; reset();
+    };
+    // 썰매가 은행나무(사진의 잎·줄기 자리)에 들어갔는지 — 썰매 가운데와 둘레 네 점 중 하나라도 진한 자리면 박음 (몇 번째 나무인지, 없으면 -1)
+    const inTree = (p: P) => trs.findIndex((t, i) => {
+      const m = alpha[i]; if (!m.w) return false;
+      return [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([dx, dy]) => {
+        const x = Math.floor(((p.x + dx * R - t.x) / t.w) * m.w), y = Math.floor(((p.y + dy * R - t.y) / t.h) * m.h);
+        return x >= 0 && y >= 0 && x < m.w && y < m.h && m.a[y * m.w + x] > 140;
+      });
+    });
+    // 썰매가 옆 건물(마포갈비)에 들어갔는지 (지붕 아래 · 벽 안)
+    const inNeighbor = (p: P) => p.x < sh.x + sh.w * (NEIGHBOR.wall / SHOP.w) + R * 0.3 && p.y > sh.y + sh.h * (NEIGHBOR.roof / SHOP.h) - R * 0.3;
+    const door = () => ({ x1: sh.x + (DOOR.x1 / SHOP.w) * sh.w, x2: sh.x + (DOOR.x2 / SHOP.w) * sh.w, y1: sh.y + (DOOR.y1 / SHOP.h) * sh.h, y2: sh.y + (GROUND_Y / SHOP.h) * sh.h });
+    api.current.clear = () => { lines.current = []; if (ride.current?.mode !== "in" && ride.current?.mode !== "angry") reset(); };
+    api.current.calm = () => { lines.current = []; reset(); }; // 마포갈비 창 닫으면 처음으로 (그린 선도 지움)
+
+    // ── 물리: 중력 + 선에 닿으면 밀려나며 미끄러짐 ──
+    const segs = (): Seg[] => [ground, ...lines.current.flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as Seg))];
+    const step = (r: Ride, dt: number) => {
+      const g = H * 1.5, vmax = H * 2.2;
+      r.v.y += g * dt; r.p.x += r.v.x * dt; r.p.y += r.v.y * dt;
+      let touch = false;
+      for (const [a, b] of segs()) {
+        const ax = b.x - a.x, ay = b.y - a.y, L = ax * ax + ay * ay || 1;
+        const t = Math.max(0, Math.min(1, ((r.p.x - a.x) * ax + (r.p.y - a.y) * ay) / L));
+        const cx = a.x + ax * t, cy = a.y + ay * t, dx = r.p.x - cx, dy = r.p.y - cy, d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        let nx = dx / (d || 1), ny = dy / (d || 1);
+        if (!d) { const l = Math.sqrt(L); nx = ay / l; ny = -ax / l; if (ny > 0) { nx = -nx; ny = -ny; } }
+        r.p.x = cx + nx * R; r.p.y = cy + ny * R;
+        const vn = r.v.x * nx + r.v.y * ny;
+        if (vn < 0) { r.v.x -= nx * vn; r.v.y -= ny * vn; }
+        touch = true;
+        // 썰매가 선 기울기를 따라 누움
+        if (ny < 0) r.ang += (Math.atan2(-nx, -ny) - r.ang) * 0.35;
+      }
+      if (touch) { r.v.x *= 1 - 0.25 * dt; r.v.y *= 1 - 0.25 * dt; }
+      const sp = Math.hypot(r.v.x, r.v.y); if (sp > vmax) { r.v.x *= vmax / sp; r.v.y *= vmax / sp; }
+      if (Math.abs(r.v.x) > 20) r.dir = r.v.x < 0 ? -1 : 1;
+      if (!touch) r.ang *= 1 - 2 * dt;
+    };
+
+    const fail = () => {
+      const r = ride.current!; r.mode = "fail"; r.t = 0; setMiss(true); setBubble({ ...start(), r: R, w: W });
+      setTimeout(() => { setMiss(false); if (ride.current?.mode === "fail") reset(); }, 1100);
+    };
+    // 은행나무에 박음: 박자마자 그린 선 다 지우고 처음으로 + 말풍선 "ㄱ-" (2026-11-27 사장님 "쿵! 말고 박자마자 그냥 ㄱ- 띄우고 초기화")
+    // 나무는 살짝 흔들리고 은행잎이 떨어짐 (그 전 = 쿵! + 썰매가 튕겨 빙글 떨어지는 0.9초, art/landing/LandingRide.v3.backup.txt 다음 판)
+    const crash = (n: number) => {
+      lines.current = []; reset(); setMiss(true); setTimeout(() => setMiss(false), 1200);
+      setShake((s) => s + 1); setHitTree(n);
+      const tr = trs[n];
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random());
+        leaves.push({ x: tr.x + tr.w * (0.5 + Math.cos(a) * 0.35 * d), y: tr.y + tr.h * (0.35 + Math.sin(a) * 0.25 * d), vx: (Math.random() - 0.5) * 40, vy: 20 + Math.random() * 40, a: Math.random() * 6, va: (Math.random() - 0.5) * 6, t: 0 });
+      }
+    };
+    const go = () => { const r = ride.current; if (r && (r.mode === "wait")) { r.mode = "go"; r.t = 0; r.still = 0; setBubble(null); } };
+
+    // ── 그림 ──
+    // 썰매 탄 산타 = 손그림(santa.webp, 기본 = 왼쪽을 봄). 그림을 아직 못 받았으면 아래 선 그림으로
+    const santa = (r: Ride, s = 1) => {
+      c.save(); c.translate(r.p.x, r.p.y); c.rotate(r.ang); c.scale(r.dir * -s, s);
+      const u = R / 14; c.scale(u, u);
+      if (pic.complete && pic.naturalWidth) { c.drawImage(pic, SANTA_BOX.x0, SANTA_BOX.y0, SANTA_BOX.w, SANTA_BOX.h); c.restore(); return; }
+      c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = "#1f1b18"; c.lineWidth = 2.2;
+      // 썰매 날 (앞이 말려 올라감) + 다리
+      c.beginPath(); c.moveTo(16, 12); c.lineTo(-14, 12); c.quadraticCurveTo(-22, 12, -22, 5); c.quadraticCurveTo(-22, 0, -17, 1); c.stroke();
+      c.beginPath(); c.moveTo(-8, 12); c.lineTo(-8, 7); c.moveTo(9, 12); c.lineTo(9, 7); c.stroke();
+      // 썰매 몸통
+      c.fillStyle = "#8a4a1c"; c.beginPath(); c.moveTo(-14, 7); c.lineTo(17, 7); c.lineTo(19, -4); c.lineTo(10, -2); c.lineTo(-12, -2); c.closePath(); c.fill(); c.stroke();
+      // 산타 몸 (빨간 옷)
+      c.fillStyle = "#c8463c"; c.beginPath(); c.ellipse(3, -9, 9, 9, 0, 0, 7); c.fill(); c.stroke();
+      // 얼굴 + 수염
+      c.fillStyle = "#f3d2b4"; c.beginPath(); c.arc(-3, -20, 6, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = "#fffaf0"; c.beginPath(); c.moveTo(-9, -19); c.quadraticCurveTo(-8, -9, -2, -9); c.quadraticCurveTo(3, -12, 2, -18); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = "#1f1b18"; c.beginPath(); c.arc(-5.5, -21.5, 0.9, 0, 7); c.fill();
+      // 모자 (뒤로 넘어간 끝 + 하얀 방울)
+      c.fillStyle = "#c8463c"; c.beginPath(); c.moveTo(-9, -24); c.quadraticCurveTo(-2, -36, 8, -30); c.lineTo(3, -24); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = "#fffaf0"; c.beginPath(); c.arc(9, -30, 2.6, 0, 7); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(-10, -24); c.lineTo(4, -23.5); c.lineWidth = 4.5; c.strokeStyle = "#fffaf0"; c.stroke();
+      // 선물 자루
+      c.lineWidth = 2.2; c.strokeStyle = "#1f1b18"; c.fillStyle = "#d9b77a"; c.beginPath(); c.ellipse(14, -9, 6, 7, 0.2, 0, 7); c.fill(); c.stroke();
+      c.restore();
+    };
+    const pen = (l: P[]) => { if (l.length < 2) return; c.beginPath(); c.moveTo(l[0].x, l[0].y); for (const q of l.slice(1)) c.lineTo(q.x, q.y); c.stroke(); };
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.033, (now - last) / 1000); last = now;
+      const r = ride.current!;
+      if (r.mode === "go") {
+        const n = 6; for (let i = 0; i < n; i++) step(r, dt / n);
+        r.t += dt;
+        const dr = door();
+        if (r.p.x > dr.x1 - R * 0.3 && r.p.x < dr.x2 + R * 0.3 && r.p.y > dr.y1 && r.p.y < dr.y2 + R) { r.mode = "in"; r.inT = 0; setPhase("in"); } // 문에 닿음
+        else if (inTree(r.p) >= 0) crash(inTree(r.p));                                                                                                            // 은행나무에 박음
+        else if (inNeighbor(r.p)) { r.mode = "angry"; setAngry(true); }                                                                         // 마포갈비에 박음
+        else if (r.p.y > H + 80 || r.p.x < -80 || r.p.x > W + 80) fail();                                                                      // 화면 밖으로
+        else { r.still = Math.hypot(r.v.x, r.v.y) < H * 0.02 ? r.still + dt : 0; if (r.still > 0.9 || r.t > 14) fail(); }                     // 멈춤 · 너무 오래
+      } else if (r.mode === "in") {
+        // 문 안으로 쏙: 문 가운데로 끌려가며 작아짐 → 끝나면 화면이 밝아지고 라운지로
+        r.inT += dt; const dr = door(), k = Math.min(1, dt * 7);
+        r.p.x += ((dr.x1 + dr.x2) / 2 - r.p.x) * k; r.p.y += ((dr.y1 + dr.y2) / 2 - r.p.y) * k;
+        if (r.inT > 0.75 && r.inT - dt <= 0.75) setPhase("out");
+      }
+      c.clearRect(0, 0, W, H);
+      c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = "#1f1b18"; c.lineWidth = 3;
+      for (const l of lines.current) pen(l);
+      if (drawing) pen(drawing);
+      if (r.mode === "in") { c.globalAlpha = Math.max(0, 1 - r.inT / 0.7); santa(r, Math.max(0.05, 1 - r.inT / 0.7)); c.globalAlpha = 1; }
+      else { c.globalAlpha = r.mode === "fail" ? (Math.floor(r.t * 10) % 2 ? 0.3 : 0.8) : 1; santa(r); c.globalAlpha = 1; if (r.mode === "fail") r.t += dt; }
+      // 떨어지는 은행잎 (부채꼴, 흔들리며 내려옴)
+      for (const f of leaves) {
+        f.t += dt; f.x += (f.vx + Math.sin(f.t * 4 + f.a) * 30) * dt; f.y += f.vy * dt; f.a += f.va * dt;
+        c.save(); c.translate(f.x, f.y); c.rotate(f.a); c.globalAlpha = Math.max(0, 1 - f.t / 1.8);
+        c.fillStyle = "#f2b51c"; c.strokeStyle = "#8a5a10"; c.lineWidth = 0.8; const s = R * 0.45;
+        c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, s, -2.4, -0.75); c.closePath(); c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(0, s * 0.5); c.stroke(); c.restore();
+      }
+      leaves = leaves.filter((f) => f.t < 1.8);
+      raf = requestAnimationFrame(frame);
+    };
+
+    // ── 선 그리기 (손가락·마우스) — 다 그리자마자 출발 ──
+    const at = (e: PointerEvent): P => ({ x: e.clientX, y: e.clientY });
+    const down = (e: PointerEvent) => { if (ride.current?.mode === "in" || ride.current?.mode === "angry") return; cv.setPointerCapture(e.pointerId); drawing = [at(e)]; };
+    const move = (e: PointerEvent) => { if (!drawing) return; const q = at(e), l = drawing[drawing.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) > 5) drawing.push(q); };
+    const up = () => { if (!drawing) return; if (drawing.length > 1) { lines.current.push(drawing); go(); } drawing = null; };
+    cv.addEventListener("pointerdown", down); cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+    fit(); addEventListener("resize", fit);
+    raf = requestAnimationFrame(frame);
+    return () => { cancelAnimationFrame(raf); removeEventListener("resize", fit); cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", up); };
+  }, []);
+
+  // 화면이 다 밝아지면 라운지로 (뒤로가기로 이 화면에 다시 안 오게 replace)
+  useEffect(() => { if (phase !== "out") return; const id = setTimeout(() => router.replace("/main"), 650); return () => clearTimeout(id); }, [phase, router]);
+
+  const d = { left: shop.x + (DOOR.x1 / SHOP.w) * shop.w, top: shop.y + (DOOR.y1 / SHOP.h) * shop.h, width: ((DOOR.x2 - DOOR.x1) / SHOP.w) * shop.w, height: ((DOOR.y2 - DOOR.y1) / SHOP.h) * shop.h };
+  return (
+    <main className={styles.stage}>
+      {/* 마포갈비 = 루멕 왼쪽부터 화면 끝까지 선만 (지붕 두 줄 · 벽 · 바닥 · 인도 두 줄), 가게 그림 좌표를 화면 px 로 */}
+      {shop.w > 0 && (() => { const u = shop.w / SHOP.w, X = (x: number) => shop.x + x * u, Y = (y: number) => shop.y + y * u, L = -10, wx = X(NEIGHBOR.wall);
+        return (
+          <svg className={styles.nbr} aria-label="옆 건물 마포갈비" role="img">
+            <path d={`M${L} ${Y(131)} Q${(L + wx) / 2} ${Y(130)} ${X(8)} ${Y(132)} M${L} ${Y(141)} Q${(L + wx) / 2} ${Y(140.5)} ${X(6)} ${Y(142)} M${X(8)} ${Y(132)} L${X(6)} ${Y(142)}`} strokeWidth={Math.max(2, 4.6 * u)} />
+            <path d={`M${wx} ${Y(142)} Q${wx + u} ${Y(260)} ${wx} ${Y(381)} M${L} ${Y(381)} L${wx} ${Y(381)}`} strokeWidth={Math.max(2, 4.4 * u)} />
+            <path d={`M${L} ${Y(393)} Q${(L + shop.x) / 2} ${Y(392)} ${shop.x + 2} ${Y(393)}`} strokeWidth={Math.max(2, 4.2 * u)} />
+            <path d={`M${L} ${Y(424)} Q${(L + shop.x) / 2} ${Y(422)} ${shop.x + 2} ${Y(424)}`} strokeWidth={Math.max(1.5, 2.6 * u)} />
+            {/* 마포갈비 창문 하나 (가운데 창살, 유리는 루멕 창과 같은 노란빛) */}
+            <rect className={styles.nbrGlass} x={X(-120)} y={Y(214)} width={86 * u} height={72 * u} />
+            <path d={`M${X(-122)} ${Y(214)} L${X(-32)} ${Y(213)} L${X(-33)} ${Y(287)} L${X(-121)} ${Y(286)} Z M${X(-77)} ${Y(216)} L${X(-76)} ${Y(284)}`} strokeWidth={Math.max(1.6, 4 * u)} />
+          </svg>
+        ); })()}
+      {shop.w > 0 && <img className={styles.shop} src="/images/landing/shop.webp" alt="루멕 가게" style={{ left: shop.x, top: shop.y, width: shop.w }} draggable={false} />}
+      {trees.map((t, i) => <img key={`${i} ${hitTree === i ? shake : 0}`} className={`${styles.tree} ${hitTree === i && shake ? styles.shake : ""}`} src={TREES[i].src} alt="은행나무" style={{ left: t.x, top: t.y, width: t.w, height: t.h }} draggable={false} />)}
+      {shop.w > 0 && <span className={`${styles.door} ${phase !== "play" ? styles.doorOn : ""}`} style={d} aria-hidden="true" />}
+      <canvas ref={cvRef} className={styles.canvas} aria-label="비탈길을 그려 썰매를 루멕 문으로 보내 주세요" />
+      {/* 아이들 머리 위 말풍선 (썰매가 기다릴 때만) */}
+      {bubble && phase === "play" && (
+        // 말풍선 그림(bubble.webp, 사장님이 준 종이 말풍선) 그대로 — 꼬리 끝(왼쪽 아래, 그림 폭 4% · 높이 98.5%)이 아이들 머리 위 (2026-11-27 "좌우대칭으로 뒤집어줘")
+        <div className={styles.bubble} role="status" style={(() => { const w = bubbleW(bubble.w), h = (w * 378) / 519;
+          return { left: bubble.x + bubble.r * BUB_DX - w * 0.04, top: bubble.y - bubble.r * HEAD - BUB_GAP - h * 0.985, width: w, height: h, "--bw": `${w}px` } as React.CSSProperties; })()}>
+          {miss ? <b>ㄱ-</b> : <><b>야르</b><span>(비탈길을 그려주세요.)</span></>}
+        </div>
+      )}
+      <button type="button" className={styles.clear} onClick={() => api.current.clear()} disabled={phase !== "play" || angry}>선 지우기</button>
+      {/* 마포갈비에 박으면: 아이템 획득 창 (사장님이 보낸 "아이템 획득" 화면 모양) — 닫으면 처음으로 */}
+      {angry && (
+        <div className={styles.popBg} onClick={() => { setAngry(false); api.current.calm(); }}>
+          {/* 2026-11-27 사장님: 제목 칸 = "마포갈비 아주머니의 분노", 가운데 = "왔니?" 만, 사진은 테두리 없이 (그 전 = 아이템 획득 · 점선 사진 · rare item · 누구야!!!) */}
+          <div className={styles.pop} role="dialog" aria-label="마포갈비 아주머니의 분노" onClick={(e) => e.stopPropagation()}>
+            <div className={styles.popHead}>마포갈비 아주머니의 분노</div>
+            <div className={styles.popBody}>
+              <img className={styles.popPic} src="/images/landing/grandma.webp?v=2" alt="마포갈비 아주머니" draggable={false} />
+              <b className={styles.popSay}>왔니?</b>
+            </div>
+            <button type="button" className={styles.popOk} onClick={() => { setAngry(false); api.current.calm(); }}>확인</button>
+          </div>
+        </div>
+      )}
+      <div className={`${styles.fade} ${phase === "out" ? styles.fadeOn : ""}`} aria-hidden="true" />
+    </main>
+  );
+}

@@ -1,0 +1,67 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import shared from "./PhotoBooth.module.css";
+import styles from "./PhotoCollage.module.css";
+
+// ── 루멕 사진첩 = 사진 덕지덕지 벽 (라운지 큰 액자 누르면 열림, 2026-11-10) ──
+// 라운지 베이지 벽에 액자 없이 사진만 겹쳐 붙임 (사장님 "액자 없이 사진만 덕지덕지", 기울기는 사장님 요청으로 없앰 = 똑바로)
+// 마우스 올린 사진은 맨 위로 올라오고, 누르면 크게 보기
+// 그 전: 해님이 사진 뱉는 화면(art/album/SunPhotos*.backup.txt) → 액자 벽(art/frames/FrameWall*.backup.txt, 액자 그림 public/images/frames/)
+// (잠깐 화면을 사진으로 빈틈없이 꽉 채운 모양도 해봤는데 사장님이 원한 게 아니라서 되돌림)
+
+// 붙일 사진: 이름(public/images/album/이름.webp) · 원본 가로·세로 · 벽 위치(x·y = 왼쪽 위, 벽 1000×720 단위) · 너비
+// 뒤에 적은 사진이 위에 붙음. 사진 추가하면 여기 한 줄
+// = 처음 콜라주 배치 그대로 + 기울기 없음 + 맨 윗줄 위 끝 맞춤 + 왼쪽 끝(01·04)은 0, 오른쪽 끝(05·03)은 1000에 딱 붙임
+//   (2026-11-10 사장님 "제일 처음 거에서 좌우 끝 맞춰주고 기울기만 똑바로 한 게 딱 좋아". 랜덤 배치·빈틈 메우기는 해봤다가 뺌)
+const WALL_W = 1000, WALL_H = 720;
+const PHOTOS: { name: string; pw: number; ph: number; x: number; y: number; w: number }[] = [
+  { name: "01", pw: 1000, ph: 750,  x: 0,   y: 0,   w: 300 },
+  { name: "06", pw: 750,  ph: 1000, x: 545, y: 0,   w: 190 },
+  { name: "02", pw: 1000, ph: 663,  x: 270, y: 0,   w: 300 },
+  { name: "05", pw: 1000, ph: 950,  x: 735, y: 0,   w: 265 },
+  { name: "04", pw: 750,  ph: 1000, x: 0,   y: 255, w: 195 },
+  { name: "10", pw: 960,  ph: 720,  x: 200, y: 230, w: 290 },
+  { name: "07", pw: 750,  ph: 1000, x: 470, y: 205, w: 200 },
+  { name: "03", pw: 1000, ph: 663,  x: 680, y: 300, w: 320 },
+  { name: "08", pw: 750,  ph: 1000, x: 290, y: 430, w: 190 },
+  { name: "09", pw: 750,  ph: 1000, x: 520, y: 470, w: 180 },
+];
+
+const src = (name: string) => `/images/album/${name}.webp`;
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+export default function PhotoCollage({ onClose }: { onClose: () => void }) {
+  const [zoom, setZoom] = useState<string | null>(null); // 크게 보는 사진 이름
+
+  // Esc 로 크게 보기 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className={styles.room}>
+      <button type="button" className={shared.back} onClick={onClose} aria-label="라운지로 돌아가기">←</button>
+
+      {/* 사진 벽: 화면 가운데, 가로·세로 둘 다 화면 안에 들어오는 크기 */}
+      <div className={styles.wall} style={{ aspectRatio: `${WALL_W} / ${WALL_H}`, ["--ratio" as string]: WALL_W / WALL_H }}>
+        {PHOTOS.map((p) => (
+          <button key={p.name} type="button" className={styles.photo} onClick={() => setZoom(p.name)} aria-label="사진 크게 보기"
+            style={{ left: pct(p.x, WALL_W), top: pct(p.y, WALL_H), width: pct(p.w, WALL_W), aspectRatio: `${p.pw} / ${p.ph}` }}>
+            <img src={src(p.name)} alt="루멕 사진" draggable={false} />
+          </button>
+        ))}
+      </div>
+
+      {/* 크게 보기 (도감·편지와 같은 모양): 어두운 바탕 아무 데나 누르거나 ✕·Esc로 닫기 */}
+      {zoom && (
+        <div className={shared.zoomBg} onClick={() => setZoom(null)}>
+          <img className={styles.zoomImg} src={src(zoom)} alt="루멕 사진" onClick={(e) => e.stopPropagation()} />
+          <button type="button" className={shared.zoomClose} onClick={() => setZoom(null)} aria-label="닫기">✕</button>
+        </div>
+      )}
+    </div>
+  );
+}

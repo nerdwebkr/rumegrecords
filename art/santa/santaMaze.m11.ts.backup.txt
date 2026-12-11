@@ -1,0 +1,149 @@
+// ── 산타 게임(코인 미로): 미로 규칙 (그림은 santaDraw.ts, 화면은 SantaGame.tsx) ── 2026-11-26 사장님
+// 손님 졸라맨 = 말. 팩맨처럼 길마다 깔린 동전(50원·100원·500원)을 주우며 1~4호기를 피해 다님. 아래 출구는 늘 열려 있어서 언제든 나감 (2026-11-27 사장님)
+// 나갈 때 모은 돈: 3,000원 이상 = 이달의 바이츠 · 6,000원 이상 = 직원의 특별 랜덤 바이츠 · 그보다 적으면 다시 (그 전 = 100원 50개를 모아야 문이 열림)
+// 잡히면 "삥 뜯김": 직원이 손님을 거꾸로 들고 흔들어 500원을 가져감(가진 돈이 적으면 있는 만큼). 시간 제한 없음
+// 미로 = 오락실형(넓은 복도, 가운데 줄 양 끝 터널로 나가면 반대편으로 나옴). 팩맨 맵을 베끼지 않고 새로 짬 (2026-11-26 사장님 "팩맨 맵처럼")
+// (그 전 = 19×21 큰 미로 *.big.*, 13×15 미로 art/santa/*.retro.* · *.inkmaze.*, 짝 맞추기 *.cards.*, 깜빡 *.blink.*, 가두기 *.lasso.*, 새총 *.sling.*, 달리기 *.run.*)
+// 어렵거나 쉬우면 아래 숫자만 고치면 됨
+export const PRIZE = [3000, 6000];        // 나갈 때 이만큼 있으면 이달의 바이츠 · 직원의 특별 랜덤 바이츠 (원)
+export const LOSE = 500;                  // 잡히면 뜯기는 돈 (원)
+const COINS: [number, number][] = [[50, 0.45], [100, 0.4], [500, 0.15]]; // 동전 종류와 나오는 비율 (손님·직원 처음 자리와 터널 끝 칸 빼고 모든 길에 하나씩)
+export const ROB = 1.6;                   // 삥 뜯기는 동안 (초) — 이동안 모두 멈춤
+const SPEED = 5;                          // 손님 빠르기 (1초에 몇 칸)
+const STAFF_SPEED = 3.4;                  // 1~4호기 빠르기
+const CHASE = [0.75, 0.6, 0.45, 0.3];     // 1~4호기가 갈림길에서 손님 쪽으로 가는 정도 (나머지는 아무 데나)
+const WAKE = [0.5, 3.5, 7, 10.5];         // 손님이 처음 움직이고 몇 초 뒤에 1~4호기가 움직이기 시작하는지
+const TURN = 0.45;                        // 칸 가운데를 이만큼(칸) 지나쳐도 옆길로 바로 꺾어 줌
+const SAFE = 2;                           // 잡힌 뒤 안 잡히는 시간 (초)
+const REST = 1.5;                         // 잡은 직원이 멈춰 있는 시간 (초)
+
+// 미로 (11×15, 좌우가 다른 모양 — 2026-11-27 사장님 "너무 대칭적". 폰에서도 한 화면에 다 보여서 1~4호기가 움직이는 게 보임. 그 전 대칭 11×15 = art/santa/santaMaze.coin.ts.backup.txt, 19×21 = *.big.*). # 벽 · . 길 · P 손님 처음 자리 · 1~4 직원 처음 자리 · E 문(퇴로)
+// 양 끝이 열린 줄 = 터널 (왼쪽 끝으로 나가면 오른쪽 끝으로 나옴)
+// 바꿀 땐 막다른 길이 없게 (갈림길이 많아야 잘 피할 수 있음)
+export const MAP = [
+  "###########",
+  "#1...#...2#",
+  "#.#..#.#..#",
+  "#.#....#.##",
+  "#...##.#..#",
+  "##.#...##.#",
+  "#..#.#....#",
+  ".....#.....",
+  "#.#...##.##",
+  "#.#.#.##..#",
+  "#...#.....#",
+  "##.##.P#.##",
+  "#.....#...#",
+  "#3.#.....4#",
+  "#####E#####",
+];
+export const COLS = MAP[0].length, ROWS = MAP.length;
+const find = (ch: string) => { const r = MAP.findIndex((row) => row.includes(ch)); return { c: MAP[r].indexOf(ch), r }; };
+export const EXIT = find("E");
+export const wrap = (c: number) => ((c % COLS) + COLS) % COLS; // 터널: 왼쪽 밖 = 오른쪽 끝
+export const cell = (c: number, r: number) => MAP[r]?.[wrap(c)];
+
+export type Dir = { dc: number; dr: number };
+const STILL: Dir = { dc: 0, dr: 0 };
+const DIRS: Dir[] = [{ dc: 1, dr: 0 }, { dc: -1, dr: 0 }, { dc: 0, dr: 1 }, { dc: 0, dr: -1 }];
+// 칸에서 칸으로 움직임: (c, r) 에서 (nc, nr) 로 p 만큼(0~1) 가는 중. face = 보는 쪽(1 오른쪽, -1 왼쪽), walk = 걸은 거리(다리 움직임)
+export type Mover = { c: number; r: number; nc: number; nr: number; p: number; dir: Dir; face: number; walk: number };
+export type Staff = Mover & { rest: number };
+// ready 첫 움직임 기다림 · play 하는 중 · out 문으로 나감
+export type Game = {
+  mode: "ready" | "play" | "out"; t: number; modeT: number;
+  me: Mover; want: Dir; staff: Staff[];
+  coins: Map<string, number>; // 동전이 있는 칸 "c,r" → 얼마짜리
+  money: number;         // 모은 돈 (원)
+  safe: number;          // 남은 안 잡히는 시간
+  rob: { i: number; t: number; n: number; lost: number } | null; // 삥 뜯기는 중: i 번째 직원이, t 초째, 날아가는 동전 n 개, 뜯긴 돈
+};
+
+const key = (c: number, r: number) => `${wrap(c)},${r}`;
+export const isOpen = (g: Game | null, c: number, r: number) => {
+  const ch = cell(c, r);
+  if (ch === "E") return !!g; // 출구는 늘 열려 있음 (직원은 못 나감)
+  return ch !== undefined && ch !== "#";
+};
+const mover = (c: number, r: number): Mover => ({ c, r, nc: c, nr: r, p: 0, dir: STILL, face: 1, walk: 0 });
+export const at = (m: Mover) => ({ x: m.c + (m.nc - m.c) * m.p + 0.5, y: m.r + (m.nr - m.r) * m.p + 0.5 }); // 그림 자리 (칸 가운데. 터널을 지날 땐 잠깐 미로 밖)
+export const moving = (m: Mover) => m.nc !== m.c || m.nr !== m.r;
+
+const pick = (u: number) => { for (const [v, w] of COINS) { if (u < w) return v; u -= w; } return COINS[0][0]; }; // 비율대로 동전 고르기
+export function newGame(): Game {
+  const me = find("P"), staff = ["1", "2", "3", "4"].map((n) => { const s = find(n); return { ...mover(s.c, s.r), rest: 0 }; });
+  // 코인 자리: 손님·직원 처음 자리와 테두리(터널 끝 칸, 화면에서 좁게 그려짐)만 빼고 모든 길 (팩맨처럼 가득)
+  const spots: string[] = [];
+  MAP.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === "." && c > 0 && c < COLS - 1) spots.push(key(c, r)); }));
+  return { mode: "ready", t: 0, modeT: 0, me: mover(me.c, me.r), want: STILL, staff, coins: new Map(spots.map((k) => [k, pick(Math.random())])), money: 0, safe: 0, rob: null };
+}
+
+// 손가락으로 민 방향 · 방향키
+export function steer(g: Game, d: Dir) {
+  g.want = d;
+  if (g.mode === "ready") { g.mode = "play"; g.modeT = 0; }
+  const m = g.me;
+  if (moving(m) && d.dc === -m.dir.dc && d.dr === -m.dir.dr && (d.dc || d.dr)) { // 반대로 돌기는 칸 중간에서도 바로
+    [m.c, m.nc, m.r, m.nr] = [m.nc, m.c, m.nr, m.r]; m.p = 1 - m.p; m.dir = d; if (d.dc) m.face = d.dc;
+  }
+}
+
+// 손을 뗌 (방향키를 다 놓거나 손가락을 뗌) → 다음 칸에서 멈춤
+export function release(g: Game) { g.want = STILL; }
+
+// 다음 칸 정하기
+function next(m: Mover, d: Dir) { m.dir = d; m.nc = m.c + d.dc; m.nr = m.r + d.dr; m.p = 0; if (d.dc) m.face = d.dc; }
+function move(m: Mover, speed: number, dt: number, choose: () => Dir) {
+  let left = speed * dt;
+  for (let i = 0; i < 3 && left > 0; i++) {
+    if (!moving(m)) { const d = choose(); if (!d.dc && !d.dr) return; next(m, d); }
+    const go = Math.min(left, 1 - m.p);
+    m.p += go; left -= go; m.walk += go;
+    if (m.p >= 1) { m.c = wrap(m.nc); m.r = m.nr; m.nc = m.c; m.p = 0; const d = choose(); if (d.dc || d.dr) next(m, d); else { m.dir = STILL; return; } } // 터널을 다 지나면 반대편 칸으로
+  }
+}
+const can = (g: Game, m: Mover, d: Dir) => (d.dc || d.dr) && isOpen(g, m.c + d.dc, m.r + d.dr);
+
+export function step(g: Game, dt: number, rnd: () => number = Math.random) {
+  g.t += dt; g.modeT += dt;
+  g.safe = Math.max(0, g.safe - dt);
+  if (g.mode !== "play") return;
+  if (g.rob) { g.rob.t += dt; if (g.rob.t >= ROB) { g.rob = null; g.safe = SAFE; } return; } // 삥 뜯기는 동안 다 멈춤
+
+  // 꺾기 여유: 칸 가운데를 조금(TURN 칸 안) 지나쳤어도 누른 옆길이 열려 있으면 바로 꺾음 (2026-11-26 사장님 "바로바로 안 꺾여")
+  const m = g.me, w = g.want;
+  if (moving(m) && (w.dc || w.dr) && w.dc !== m.dir.dc && w.dr !== m.dir.dr && m.p < TURN && isOpen(g, m.c + w.dc, m.r + w.dr)) { m.nc = m.c; m.nr = m.r; m.p = 0; next(m, w); }
+  // 손님: 가고 싶은 쪽이 열려 있으면 그쪽, 아니면 하던 대로
+  // 누르고 있는 동안만 움직임: 손을 떼면(want = 멈춤) 지금 가던 칸 가운데에서 멈춤 (2026-11-27 사장님, 그 전 = 벽에 닿을 때까지 계속 감)
+  move(g.me, SPEED, dt, () => (!g.want.dc && !g.want.dr ? STILL : can(g, g.me, g.want) ? g.want : can(g, g.me, g.me.dir) ? g.me.dir : STILL));
+  const p = at(g.me), here = key(Math.floor(p.x), Math.floor(p.y));
+  if (g.coins.has(here) && Math.abs((((p.x % 1) + 1) % 1) - 0.5) < 0.35 && Math.abs(p.y % 1 - 0.5) < 0.35) { g.money += g.coins.get(here)!; g.coins.delete(here); }
+  if (g.me.c === EXIT.c && g.me.r === EXIT.r) { g.mode = "out"; g.modeT = 0; return; } // 문으로 나감
+
+  // 1~4호기: 갈림길에서 손님 쪽(정도는 CHASE) 또는 아무 데나. 되돌아가기는 막다른 곳에서만. 문으로는 안 나감
+  g.staff.forEach((s, i) => {
+    if (g.modeT < WAKE[i]) return;
+    if (s.rest > 0) { s.rest -= dt; return; }
+    move(s, STAFF_SPEED, dt, () => {
+      const ways = DIRS.filter((d) => can(g, s, d) && cell(s.c + d.dc, s.r + d.dr) !== "E");
+      const fwd = ways.filter((d) => !(d.dc === -s.dir.dc && d.dr === -s.dir.dr));
+      const list = fwd.length ? fwd : ways;
+      if (rnd() < CHASE[i]) { const dist = (d: Dir) => Math.hypot(s.c + d.dc - g.me.c, s.r + d.dr - g.me.r); return list.reduce((a, b) => (dist(b) < dist(a) ? b : a)); }
+      return list[Math.floor(rnd() * list.length)];
+    });
+    // 잡힘 = 삥 뜯김: 500원을 직원이 가져감 (날아가는 동전은 100원에 하나, 많아야 5개)
+    const q = at(s);
+    if (!g.safe && !g.rob && Math.hypot(q.x - p.x, q.y - p.y) < 0.7) {
+      const lost = Math.min(LOSE, g.money);
+      g.money -= lost; s.rest = REST; g.rob = { i, t: 0, n: Math.min(5, Math.ceil(lost / 100)), lost };
+    }
+  });
+}
+
+// 나갈 때 모은 돈 → 선물 (모자라면 null)
+export const reward = (money: number): "month" | "special" | null => (money >= PRIZE[1] ? "special" : money >= PRIZE[0] ? "month" : null);
+// 나갔다가 "더 모으기": 출구 바로 위 칸으로 돌아와 계속 (잠깐 안 잡힘)
+export function resume(g: Game) {
+  g.me = { ...g.me, c: EXIT.c, r: EXIT.r - 1, nc: EXIT.c, nr: EXIT.r - 1, p: 0, dir: { dc: 0, dr: 0 } };
+  g.want = { dc: 0, dr: 0 }; g.mode = "play"; g.modeT = 99; g.safe = 1.5;
+}

@@ -1,0 +1,343 @@
+// ── 산타에게 꽃을: 그림 (규칙은 santaMaze.ts) ── 2026-11-26 사장님 "판타지 RPG 캐릭터 생성 + 던전 미로"
+// 캐릭터 = 2등신 SD 몸 + 동그란 머리 안에 얼굴 사진(sd). 손님 = 셀카, 1~4호기 = 사진(없으면 바 그림 직원 얼굴)
+// 미로 = 판타지 던전: 금테 두른 석조 벽, 돌바닥, 횃불 빛, 반짝이는 꽃, 금색 문 → 열리면 빛나는 문(drawMaze)
+// 꽃다발 장면 = 횃불 켜진 방에서 손님 캐릭터가 산타에게 꽃다발 → 산타가 선물 상자를 열어 줌(handover)
+// 캐릭터 생성 미리 보기 = 빛나는 원 받침 위에 선 SD 캐릭터(preview)
+// (그 전 = 레트로 픽셀 santaDraw.retro · 베이지 먹선 santaDraw.inkmaze · 짝 맞추기 · 깜빡 · 가두기 · 새총 · 달리기, art/santa/*.backup.txt)
+import { PAGE2 } from "@/app/main/objs";
+import { COLS, EXIT, MAP, NEED, ROWS, at, moving, type Game, type Mover } from "./santaMaze";
+
+const VOID = "#0b090d", FLOOR = "#1c1821", FLOOR2 = "#221d28", GROUT = "#100d13";
+const WALL = "#3a3344", WALL_TOP = "#4a4256", WALL_D = "#231e2b", GOLD = "#d4ab55", GOLD_D = "#8c6a2a";
+const RED = "#c8463c", CREAM = "#f3ead8", PINK = "#e99aa8", BUTTER = "#fff0b8", SKIN = "#e2b48f", LINE = "#1a1418";
+export const STAFF_COLORS = ["#d9584c", "#e3b54f", "#5fae6c", "#d98fc0"]; // 1~4호기 머리 테두리 색
+const PLAYER = { cloak: "#34558a", trim: GOLD, ring: GOLD };                // 손님 캐릭터 옷
+const STAFF_CLOAK = "#2a2430";                                              // 직원 = 검은 앞치마 옷
+type P = [number, number];
+
+// ── 1~4호기 사진 ── 사장님이 주면 public/images/santa/ 에 넣고 여기에 적기 (정사각형 가까이, 얼굴이 가운데)
+// 비어 있으면 바 그림의 직원 얼굴을 대신 씀
+export const STAFF_PHOTOS: string[] = [];
+const STAFF_ART = PAGE2.find((o) => o.id === "staff")!;
+const STAFF_FACE = [778, 670, 200, 200];  // 바 그림(2016×1472)에서 직원 얼굴 자리
+
+// 동그랗게 자른 얼굴 (머리에 들어감). into = 이미 있는 캔버스에 다시 그리기(카메라 미리 보기), mirror = 거울처럼(셀카)
+export function circle(src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, into?: HTMLCanvasElement, mirror = false) {
+  const cv = into ?? document.createElement("canvas");
+  if (cv.width !== 192) { cv.width = cv.height = 192; }
+  const c = cv.getContext("2d")!;
+  c.save(); c.clearRect(0, 0, 192, 192);
+  c.beginPath(); c.arc(96, 96, 96, 0, 7); c.clip();
+  c.fillStyle = CREAM; c.fillRect(0, 0, 192, 192);
+  if (mirror) { c.translate(192, 0); c.scale(-1, 1); }
+  c.drawImage(src, sx, sy, sw, sh, 0, 0, 192, 192);
+  c.restore();
+  return cv;
+}
+// 1~4호기 얼굴: 사진(있으면) 또는 바 그림 직원 얼굴. 받는 대로 채워짐
+export function staffFaces() {
+  const out: (HTMLCanvasElement | null)[] = [null, null, null, null];
+  if (STAFF_PHOTOS.filter(Boolean).length < 4) { // 바 그림 직원 얼굴: 그림 좌표 → 파일 좌표
+    const [x, y, w, h] = STAFF_ART.pos, box = [(x * 2016) / 100, (y * 1472) / 100, (w * 2016) / 100, (h * 1472) / 100];
+    const im = new Image();
+    im.onload = () => { const kx = im.naturalWidth / box[2], ky = im.naturalHeight / box[3]; const cv = circle(im, (STAFF_FACE[0] - box[0]) * kx, (STAFF_FACE[1] - box[1]) * ky, STAFF_FACE[2] * kx, STAFF_FACE[3] * ky); for (let k = 0; k < 4; k++) if (!STAFF_PHOTOS[k]) out[k] = cv; };
+    im.src = `/images/page2/${STAFF_ART.img}`;
+  }
+  STAFF_PHOTOS.forEach((src, i) => {
+    if (!src) return;
+    const im = new Image();
+    im.onload = () => { const s = Math.min(im.naturalWidth, im.naturalHeight); out[i] = circle(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s); };
+    im.src = src;
+  });
+  return out;
+}
+
+// ── SD 캐릭터 ── (x, foot) = 발 가운데, u = 키 기준 크기(전체 키 ≈ 1.25u). face = 동그란 얼굴, walk = 걸은 거리(다리), go = 걷는 중
+type Look = { cloak: string; trim: string; ring: string; num?: number };
+function sd(c: CanvasRenderingContext2D, x: number, foot: number, u: number, face: HTMLCanvasElement | null, look: Look, walk = 0, go = false, t = 0) {
+  const swing = go ? Math.sin(walk * Math.PI * 2) : 0, breathe = go ? 0 : Math.sin(t * 2.2) * 0.012 * u;
+  // 그림자
+  c.fillStyle = "rgba(0, 0, 0, .45)"; c.beginPath(); c.ellipse(x, foot, 0.3 * u, 0.08 * u, 0, 0, 7); c.fill();
+  // 다리 (걸을 때 번갈아 들림)
+  c.fillStyle = "#1d1820";
+  for (const s of [-1, 1]) { const lift = Math.max(0, swing * s) * 0.07 * u; c.beginPath(); c.roundRect(x + s * 0.1 * u - 0.055 * u, foot - 0.2 * u - lift, 0.11 * u, 0.2 * u, 0.04 * u); c.fill(); }
+  // 몸 (망토처럼 아래가 넓음)
+  const top = foot - 0.56 * u + breathe, bot = foot - 0.14 * u;
+  c.beginPath();
+  c.moveTo(x - 0.17 * u, top); c.lineTo(x + 0.17 * u, top);
+  c.quadraticCurveTo(x + 0.27 * u, top + 0.2 * u, x + 0.27 * u, bot); c.lineTo(x - 0.27 * u, bot);
+  c.quadraticCurveTo(x - 0.27 * u, top + 0.2 * u, x - 0.17 * u, top); c.closePath();
+  c.fillStyle = look.cloak; c.fill();
+  c.lineWidth = Math.max(1, 0.025 * u); c.strokeStyle = LINE; c.stroke();
+  c.fillStyle = look.trim; c.fillRect(x - 0.27 * u, bot - 0.045 * u, 0.54 * u, 0.045 * u);     // 옷단
+  c.fillRect(x - 0.02 * u, top + 0.04 * u, 0.04 * u, bot - top - 0.09 * u);                     // 가운데 줄
+  // 손 (걸을 때 앞뒤로)
+  for (const s of [-1, 1]) { c.fillStyle = SKIN; c.beginPath(); c.arc(x + s * 0.27 * u, foot - 0.33 * u - swing * s * 0.04 * u, 0.06 * u, 0, 7); c.fill(); c.strokeStyle = LINE; c.stroke(); }
+  // 머리 = 동그라미 안에 얼굴 사진
+  const hy = foot - 0.86 * u + breathe, hr = 0.36 * u;
+  c.save(); c.beginPath(); c.arc(x, hy, hr, 0, 7); c.clip();
+  if (face) c.drawImage(face, x - hr, hy - hr, hr * 2, hr * 2); else { c.fillStyle = "#3b3442"; c.fillRect(x - hr, hy - hr, hr * 2, hr * 2); }
+  c.restore();
+  c.lineWidth = Math.max(1.5, 0.05 * u); c.strokeStyle = look.ring; c.beginPath(); c.arc(x, hy, hr, 0, 7); c.stroke();
+  c.lineWidth = Math.max(1, 0.02 * u); c.strokeStyle = "rgba(255, 255, 255, .35)"; c.beginPath(); c.arc(x, hy, hr * 0.86, -2.6, -1.7); c.stroke(); // 반짝
+  // 직원 번호
+  if (look.num) {
+    const bx = x + hr * 0.78, by = hy - hr * 0.78, br = Math.max(5, 0.12 * u);
+    c.fillStyle = look.ring; c.beginPath(); c.arc(bx, by, br, 0, 7); c.fill(); c.lineWidth = Math.max(1, 0.02 * u); c.strokeStyle = LINE; c.stroke();
+    c.fillStyle = LINE; c.font = `700 ${Math.round(br * 1.4)}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(look.num), bx, by + br * 0.08);
+  }
+}
+// 빛 (더하기라 어두운 곳에서 밝아짐)
+function light(c: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string, a: number) {
+  c.save(); c.globalCompositeOperation = "lighter";
+  const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb}, ${a})`); g.addColorStop(0.45, `rgba(${rgb}, ${a * 0.4})`); g.addColorStop(1, `rgba(${rgb}, 0)`);
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
+}
+// 꽃 (가운데 = x, y, 크기 s ≈ 꽃 지름). n = 꽃잎 색
+function flower(c: CanvasRenderingContext2D, x: number, y: number, s: number, n: number) {
+  const petal = [RED, PINK, BUTTER][n % 3];
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 - 1.57; c.fillStyle = petal; c.beginPath(); c.arc(x + Math.cos(a) * s * 0.24, y + Math.sin(a) * s * 0.24, s * 0.2, 0, 7); c.fill(); }
+  c.fillStyle = GOLD; c.beginPath(); c.arc(x, y, s * 0.14, 0, 7); c.fill();
+}
+// 네 갈래 반짝임
+function sparkle(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number) {
+  c.save(); c.globalAlpha = a; c.fillStyle = "#fffbe8"; c.beginPath();
+  c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r);
+  c.fill(); c.restore();
+}
+
+export function makeDrawer(main: CanvasRenderingContext2D) {
+  // ── 미로 ── 바닥·벽은 칸 크기가 바뀔 때만 다시 그리고, 매 장면 횃불·꽃·문·캐릭터만 얹음
+  let base: HTMLCanvasElement | null = null, baseCs = 0;
+  const cam = { x: 0, y: 0, ready: false }; // 폰처럼 미로가 다 안 들어갈 때 손님을 따라가는 화면 자리
+  const hash = (a: number, b: number) => ((a * 73856093) ^ (b * 19349663)) >>> 0;
+  const wall = (c: number, r: number) => r < 0 || r >= ROWS || MAP[r][c] === "#"; // 미로 위아래 밖 = 벽, 문(E) = 바닥
+  const torches: P[] = []; // 횃불 = 아래가 길인 벽 몇 곳
+  MAP.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === "#" && MAP[r + 1]?.[c] && MAP[r + 1][c] !== "#" && hash(c, r) % 5 === 0) torches.push([c, r]); }));
+
+  function drawBase(cs: number) {
+    base = document.createElement("canvas"); base.width = Math.ceil(COLS * cs); base.height = Math.ceil(ROWS * cs); baseCs = cs;
+    const b = base.getContext("2d")!, lw = Math.max(1, cs * 0.05);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const x = c * cs, y = r * cs, h = hash(c, r);
+      if (!wall(c, r)) { // 돌바닥
+        b.fillStyle = h % 3 ? FLOOR : FLOOR2; b.fillRect(x, y, cs, cs);
+        b.strokeStyle = GROUT; b.lineWidth = Math.max(1, cs * 0.04); b.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+        b.fillStyle = "rgba(255, 255, 255, .03)"; b.fillRect(x + (h % 7) / 8 * cs, y + ((h >> 3) % 7) / 8 * cs, cs * 0.1, cs * 0.06);
+        if (wall(c, r - 1)) { const g = b.createLinearGradient(0, y, 0, y + cs * 0.4); g.addColorStop(0, "rgba(0, 0, 0, .55)"); g.addColorStop(1, "rgba(0, 0, 0, 0)"); b.fillStyle = g; b.fillRect(x, y, cs, cs * 0.4); } // 벽 그림자
+        continue;
+      }
+      // 석조 벽: 윗면 + (아래가 길이면) 앞면 돌벽돌
+      const front = !wall(c, r + 1) && r + 1 < ROWS;
+      b.fillStyle = WALL; b.fillRect(x, y, cs, cs);
+      b.fillStyle = WALL_TOP; b.fillRect(x, y, cs, front ? cs * 0.62 : cs);
+      if (front) {
+        b.fillStyle = WALL_D; b.fillRect(x, y + cs * 0.62, cs, cs * 0.38);
+        b.strokeStyle = "rgba(0, 0, 0, .45)"; b.lineWidth = Math.max(1, cs * 0.03);
+        const j1 = x + cs * (c % 2 ? 0.3 : 0.7), j2 = x + cs * (c % 2 ? 0.8 : 0.2); // 벽돌 이음새 (칸마다 엇갈리게)
+        b.beginPath(); b.moveTo(x, y + cs * 0.81); b.lineTo(x + cs, y + cs * 0.81); b.moveTo(j1, y + cs * 0.62); b.lineTo(j1, y + cs * 0.81); b.moveTo(j2, y + cs * 0.81); b.lineTo(j2, y + cs); b.stroke();
+      }
+      // 길과 닿은 가장자리에 금테
+      b.strokeStyle = GOLD_D; b.lineWidth = lw;
+      const edge = (x0: number, y0: number, x1: number, y1: number) => { b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke(); };
+      const inset = lw / 2, ty = front ? y + cs * 0.62 : y + cs;
+      if (!wall(c, r - 1) && r > 0) edge(x, y + inset, x + cs, y + inset);
+      if (front) { b.strokeStyle = GOLD; edge(x, ty, x + cs, ty); b.strokeStyle = GOLD_D; }
+      if (!wall(c - 1, r) && c > 0) edge(x + inset, y, x + inset, ty);
+      if (!wall(c + 1, r) && c < COLS - 1) edge(x + cs - inset, y, x + cs - inset, ty);
+    }
+    // 터널 입구: 바깥쪽으로 어둡게
+    MAP.forEach((row, r) => {
+      if (row[0] === "#") return;
+      for (const [x0, x1] of [[0, cs * 1.2], [COLS * cs, COLS * cs - cs * 1.2]]) { const g = b.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, VOID); g.addColorStop(1, "rgba(11, 9, 13, 0)"); b.fillStyle = g; b.fillRect(Math.min(x0, x1), r * cs, cs * 1.2, cs); }
+    });
+    // 횃불 받침
+    for (const [c, r] of torches) { const x = (c + 0.5) * cs, y = (r + 0.78) * cs; b.fillStyle = GOLD_D; b.fillRect(x - cs * 0.12, y, cs * 0.24, cs * 0.08); b.fillStyle = "#5a4630"; b.fillRect(x - cs * 0.05, y - cs * 0.22, cs * 0.1, cs * 0.24); }
+  }
+
+  function drawMaze(g: Game, me: HTMLCanvasElement | null, staff: (HTMLCanvasElement | null)[]) {
+    const c = main, W = c.canvas.width, H = c.canvas.height, dpr = W / (c.canvas.clientWidth || W), t = g.t;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    // 칸 크기: 미로가 다 들어가면 그대로, 너무 작아지면(폰) 32px 로 키우고 손님을 따라감
+    const fit = Math.min(W / COLS, H / ROWS), min = 32 * dpr, cs = Math.floor(Math.max(fit, Math.min(min, W / 9)));
+    if (!base || baseCs !== cs) drawBase(cs);
+    const mw = COLS * cs, mh = ROWS * cs, p = at(g.me);
+    const want = (size: number, view: number, pos: number) => (size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, view / 2 - pos * cs)));
+    const tx = want(mw, W, p.x), ty = want(mh, H, p.y);
+    if (!cam.ready) { cam.x = tx; cam.y = ty; cam.ready = true; } else { cam.x += (tx - cam.x) * 0.15; cam.y += (ty - cam.y) * 0.15; }
+    const ox = Math.round(cam.x), oy = Math.round(cam.y);
+    c.fillStyle = VOID; c.fillRect(0, 0, W, H);
+    c.drawImage(base!, ox, oy);
+    // 횃불: 흔들리는 불꽃 + 따뜻한 빛
+    for (const [tc, tr] of torches) {
+      const x = ox + (tc + 0.5) * cs, y = oy + (tr + 0.5) * cs, f = 0.85 + Math.sin(t * 9 + tc) * 0.08 + Math.sin(t * 23 + tr) * 0.05;
+      light(c, x, y + cs * 0.4, cs * 2.6, "255, 170, 80", 0.2 * f);
+      c.fillStyle = "#ffb347"; c.beginPath(); c.ellipse(x, y + cs * 0.02, cs * 0.09 * f, cs * 0.16 * f, 0, 0, 7); c.fill();
+      c.fillStyle = BUTTER; c.beginPath(); c.ellipse(x, y + cs * 0.06, cs * 0.04, cs * 0.08 * f, 0, 0, 7); c.fill();
+    }
+    // 문(퇴로): 닫힘 = 금색 두 짝 문, 열림 = 빛나는 문
+    const dx = ox + EXIT.c * cs, dy = oy + EXIT.r * cs, open = g.held >= NEED;
+    if (open) {
+      const pulse = 0.75 + Math.sin(t * 4) * 0.2;
+      light(c, dx + cs / 2, dy + cs * 0.3, cs * 2.2, "255, 236, 170", 0.55 * pulse);
+      c.fillStyle = BUTTER; c.fillRect(dx + cs * 0.12, dy, cs * 0.76, cs * 0.9);
+      c.save(); c.translate(dx + cs / 2, dy + cs * 0.45); c.rotate(t * 0.8); for (let i = 0; i < 6; i++) { c.rotate(Math.PI / 3); sparkle(c, cs * 0.32, 0, cs * 0.1, 0.8); } c.restore();
+    } else {
+      c.fillStyle = GOLD_D; c.fillRect(dx + cs * 0.08, dy, cs * 0.84, cs * 0.92);
+      c.fillStyle = GOLD; c.fillRect(dx + cs * 0.12, dy + cs * 0.04, cs * 0.36, cs * 0.84); c.fillRect(dx + cs * 0.52, dy + cs * 0.04, cs * 0.36, cs * 0.84);
+      c.fillStyle = GOLD_D; c.beginPath(); c.arc(dx + cs * 0.5, dy + cs * 0.46, cs * 0.09, 0, 7); c.fill(); // 자물쇠
+    }
+    // 꽃: 둥실 + 은은한 빛 + 가끔 반짝 (방금 떨어진 꽃은 깜빡)
+    for (const k of g.flowers) {
+      const [fc, fr] = k.split(",").map(Number), d = g.drop.find((f) => f.c === fc && f.r === fr);
+      if (d && Math.floor(d.t * 12) % 2) continue;
+      const n = (fc * 7 + fr * 3) % 3, x = ox + (fc + 0.5) * cs, y = oy + (fr + 0.5) * cs + Math.sin(t * 2.4 + fc + fr) * cs * 0.05;
+      light(c, x, y, cs * 0.6, n === 0 ? "255, 120, 100" : n === 1 ? "255, 160, 190" : "255, 230, 160", 0.28);
+      flower(c, x, y, cs * 0.5, n);
+      const tw = Math.sin(t * 3 + hash(fc, fr) % 10);
+      if (tw > 0.75) sparkle(c, x + cs * 0.22, y - cs * 0.22, cs * 0.14 * (tw - 0.75) * 4, 0.9);
+    }
+    // 캐릭터: 아래에 있는 것부터 (겹칠 때 앞뒤가 맞게)
+    const list: { m: Mover; draw: (x: number, y: number) => void }[] = g.staff.map((s, i) => ({ m: s, draw: (x, y) => sd(c, x, y, cs * 1.1, staff[i], { cloak: STAFF_CLOAK, trim: STAFF_COLORS[i], ring: STAFF_COLORS[i], num: i + 1 }, s.walk, moving(s), t) }));
+    list.push({ m: g.me, draw: (x, y) => { if (g.safe > 0 && Math.floor(g.safe * 8) % 2) c.globalAlpha = 0.35; sd(c, x, y, cs * 1.1, me, PLAYER, g.me.walk, moving(g.me), t); c.globalAlpha = 1; } });
+    list.sort((a, b) => at(a.m).y - at(b.m).y);
+    for (const { m, draw } of list) { const q = at(m); draw(ox + q.x * cs, oy + (q.y + 0.36) * cs); }
+    // 가장자리를 어둡게 (던전 느낌)
+    const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, "rgba(0, 0, 0, 0)"); v.addColorStop(1, "rgba(0, 0, 0, .55)"); c.fillStyle = v; c.fillRect(0, 0, W, H);
+  }
+
+  // ── 그림 도구 (산타·상자·꽃다발, 무대 단위) ──
+  let ctx = main;
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const start = (id: number) => { seed = id * 7919 + 13; }; // 그림마다 정해진 떨림
+  const path = (pts: P[], j: number, close = false) => {
+    const q = pts.map(([x, y]) => [x + rnd() * j, y + rnd() * j] as P);
+    ctx.beginPath();
+    if (close) {
+      const m = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = m(q[q.length - 1], q[0]);
+      ctx.moveTo(...s);
+      q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
+      ctx.closePath();
+    } else {
+      ctx.moveTo(...q[0]);
+      for (let i = 1; i < q.length - 1; i++) ctx.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
+      ctx.lineTo(...q[q.length - 1]);
+    }
+  };
+  const line = (pts: P[], w = 2.6, col = LINE, j = 0.6) => { path(pts, j); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); };
+  const blob = (pts: P[], fill: string, w = 2.6) => { path(pts, 0.5, true); ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = LINE; ctx.stroke(); } };
+  const poly = (pts: P[], fill: string, w = 2.6) => {
+    ctx.beginPath(); pts.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = LINE; ctx.stroke(); }
+  };
+  const round = (x: number, y: number, rx: number, ry: number, fill: string, w = 2.6) => blob(Array.from({ length: 9 }, (_, i) => [x + Math.cos((i / 9) * 6.283) * rx * 1.06, y + Math.sin((i / 9) * 6.283) * ry * 1.06] as P), fill, w);
+  const place = (x: number, y: number, fn: () => void, rot = 0, s = 1) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); fn(); ctx.restore(); };
+  // 산타 모자 (아래 가운데 = 0,0)
+  function hat() { start(11); blob([[-58, -6], [-50, -40], [-28, -78], [10, -98], [52, -84], [74, -52], [60, -44], [44, -50], [54, -20], [58, -6]], RED, 8); round(76, -42, 15, 15, CREAM, 7); blob([[-66, -14], [0, -22], [66, -14], [68, 10], [0, 6], [-68, 10]], CREAM, 8); }
+  // 산타 얼굴 (가운데 x = 0, 모자 끝 y ≈ 705 ~ 수염 끝 y ≈ 1074). smile = 입꼬리 0~1
+  function head(smile: number) {
+    start(40);
+    blob([[-72, 860], [-66, 920], [-40, 960], [0, 972], [40, 960], [66, 920], [72, 860], [40, 830], [-40, 830]], SKIN, 9);
+    blob([[-80, 884], [-92, 950], [-70, 1012], [-28, 1050], [0, 1074], [30, 1048], [72, 1010], [92, 948], [80, 884], [52, 922], [20, 912], [0, 922], [-20, 912], [-52, 922]], CREAM, 9);
+    for (const s of [-1, 1]) { line([[s * 46, 876], [s * 30, 886], [s * 14, 876]], 9); line([[s * 50, 850], [s * 32, 842], [s * 14, 850]], 8); } // 감은 눈 · 눈썹
+    line([[-20, 938], [0, 946 + smile * 8], [20, 938]], 7);
+    place(0, 832, hat, 0, 1.3);
+  }
+  // 작은 선물 상자 (아래 가운데 = 0,0). bow = 리본 1 묶임 ~ 0 풀림, lid = 뚜껑 0 닫힘 ~ 1 열림
+  function box(bow: number, lid: number) {
+    start(41);
+    if (lid) poly([[-74, -104], [74, -104], [60, -120], [-60, -120]], BUTTER, 7);
+    poly([[-76, 0], [76, 0], [74, -104], [-74, -104]], RED, 8);
+    line([[-9, -2], [-9, -102]], 8, GOLD); line([[9, -2], [9, -102]], 8, GOLD);
+    place(-84, -104, () => {
+      poly([[0, 0], [168, 0], [168, -32], [0, -32]], RED, 8);
+      line([[75, -1], [75, -31]], 8, GOLD); line([[93, -1], [93, -31]], 8, GOLD);
+      if (bow > 0.04) for (const s of [-1, 1]) line([[84, -32], [84 + s * 34 * bow, -32 - 44 * bow], [84 + s * 56 * bow, -32 - 14 * bow], [84, -32]], 9, GOLD);
+      if (bow < 1) for (const s of [-1, 1]) line([[84, -32], [84 + s * 30 * (1 - bow), -36], [84 + s * 54 * (1 - bow), -32 + 16 * (1 - bow)]], 8, GOLD);
+    }, -lid * 0.72);
+  }
+  // 꽃다발 (손잡이 = 0,0, 위로 핌)
+  function bouquet() {
+    start(50);
+    for (const [x, y] of [[-30, -78], [28, -82], [0, -100], [-12, -64], [16, -60]]) line([[0, 0], [x * 0.5, y * 0.5], [x, y]], 5, "#5fae6c");
+    blob([[-14, 6], [14, 6], [44, -60], [0, -46], [-44, -60]], "#e6d6b5", 4);
+    line([[-12, -12], [12, -12]], 7, RED);
+    ([[-34, -82, 0], [32, -86, 1], [0, -106, 2], [-14, -70, 1], [18, -66, 0]] as const).forEach(([x, y, n]) => flower(ctx, x, y, 34, n));
+  }
+  // 무대 배경: 석조 벽 + 돌바닥 + 횃불 둘. (x0, y0)~(x1, y1) = 화면에 보이는 범위 (무대 밖까지 채움)
+  function room(t: number, x0: number, y0: number, x1: number, y1: number) {
+    ctx.fillStyle = WALL_D; ctx.fillRect(x0, y0, x1 - x0, 470 - y0);
+    ctx.strokeStyle = "rgba(0, 0, 0, .45)"; ctx.lineWidth = 3;
+    for (let y = 470 - 52 * Math.ceil((470 - y0) / 52), i = 0; y < 470; y += 52, i++) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); for (let x = (i % 2) * 60 - 240; x < x1; x += 120) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 52); ctx.stroke(); } }
+    ctx.fillStyle = FLOOR; ctx.fillRect(x0, 470, x1 - x0, y1 - 470);
+    ctx.strokeStyle = GROUT; ctx.lineWidth = 3;
+    for (let y = 470; y < y1; y += 42) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+    ctx.fillStyle = GOLD; ctx.fillRect(x0, 466, x1 - x0, 6);
+    for (const x of [70, 530]) {
+      const f = 0.85 + Math.sin(t * 9 + x) * 0.08 + Math.sin(t * 21) * 0.05;
+      light(ctx, x, 190, 260, "255, 170, 80", 0.32 * f);
+      ctx.fillStyle = GOLD_D; ctx.fillRect(x - 16, 220, 32, 10); ctx.fillStyle = "#5a4630"; ctx.fillRect(x - 7, 180, 14, 44);
+      ctx.fillStyle = "#ffb347"; ctx.beginPath(); ctx.ellipse(x, 166, 13 * f, 24 * f, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = BUTTER; ctx.beginPath(); ctx.ellipse(x, 172, 6, 12 * f, 0, 0, 7); ctx.fill();
+    }
+  }
+
+  // ── 꽃다발 건네기 ── 무대 600×640. 0~1.6 손님이 걸어 들어옴 → 2.0~2.8 꽃다발을 산타에게 → 2.8 산타가 웃음 → 3.4~4.1 상자를 바닥에 내려놓음 → 4.3 리본이 풀림 → 5.0 뚜껑이 열리고 빛
+  // 돌려주는 것 = 상자 자리 (화면 CSS px, 캔버스 왼쪽 위 기준) → 쿠폰이 여기서 올라옴
+  const ease = (a: number, b: number, t: number) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const mix = (a: number, b: number, u: number) => a + (b - a) * u;
+  const SX = 462, BX = 312;
+  function stage(w: number, h: number) { const W = main.canvas.width, H = main.canvas.height, s = Math.min(W / w, H / h); return { s, x: (W - w * s) / 2, y: (H - h * s) / 2 }; }
+  function handover(t: number, me: HTMLCanvasElement | null) {
+    ctx = main;
+    const W = main.canvas.width, H = main.canvas.height, dpr = W / (main.canvas.clientWidth || W), st = stage(600, 640);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = VOID; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(st.s, 0, 0, st.s, st.x, st.y); ctx.lineCap = ctx.lineJoin = "round";
+    const x0 = -st.x / st.s, y0 = -st.y / st.s, x1 = (W - st.x) / st.s, y1 = (H - st.y) / st.s; // 화면 전체 (무대 단위)
+    ctx.save();
+    room(t, x0, y0, x1, y1);
+    const walk = ease(0, 1.6, t), cx = mix(-110, 160, walk);
+    const give = ease(2.0, 2.8, t), smile = ease(2.8, 3.3, t), down = ease(3.4, 4.1, t), bow = 1 - ease(4.3, 4.9, t), lid = ease(5.0, 5.7, t), glow = ease(5.1, 6.2, t);
+    if (glow) light(ctx, BX, 470, 260, "255, 222, 140", 0.6 * glow);
+    // 산타: 빨간 외투 + 금색 버클
+    place(SX, 0, () => {
+      start(61);
+      blob([[-96, 566], [-86, 440], [-70, 372], [0, 352], [70, 372], [86, 440], [96, 566]], RED, 6);
+      ctx.fillStyle = CREAM; ctx.fillRect(-96, 548, 192, 18);
+      ctx.fillStyle = LINE; ctx.fillRect(-90, 462, 180, 16); ctx.fillStyle = GOLD; ctx.fillRect(-14, 460, 28, 20);
+      place(0, -238, () => head(smile), 0, 0.575);
+    });
+    const hx = SX - 80, hy = 440;
+    line([[SX - 62, 390], [hx - 6, hy - 10], [hx, hy]], 18, RED); line([[SX - 62, 390], [hx - 6, hy - 10], [hx, hy]], 3);
+    // 손님 SD 캐릭터 (걸어 들어와 꽃다발을 내밂)
+    sd(ctx, cx, 572, 260, me, PLAYER, t * 1.6, walk > 0 && walk < 1, t);
+    const fx = mix(cx + 86, hx - 4, give), fy = mix(470, hy - 6, give) - Math.sin(give * Math.PI) * 40;
+    place(fx, fy, bouquet, mix(0.15, -0.2, give), 0.9);
+    if (down) place(mix(SX - 20, BX, down), mix(470, 566, down), () => box(bow, lid), 0, mix(0.4, 0.68, down));
+    ctx.restore();
+    return { x: (st.x + BX * st.s) / dpr, y: (st.y + 490 * st.s) / dpr };
+  }
+
+  // ── 캐릭터 생성 미리 보기 ── 빛나는 원 받침 위 SD 캐릭터 (face = 지금 얼굴, 없으면 비어 있는 머리)
+  function preview(t: number, face: HTMLCanvasElement | null) {
+    const W = main.canvas.width, H = main.canvas.height, st = stage(400, 420);
+    ctx = main;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(st.s, 0, 0, st.s, st.x, st.y);
+    light(ctx, 200, 230, 240, "120, 140, 255", 0.18);                     // 뒤쪽 푸른 빛
+    // 받침: 금색 원 두 겹 + 돌아가는 룬 점
+    ctx.save(); ctx.translate(200, 370); ctx.scale(1, 0.32);
+    light(ctx, 0, 0, 170, "255, 210, 130", 0.35);
+    ctx.lineWidth = 4; ctx.strokeStyle = GOLD; ctx.beginPath(); ctx.arc(0, 0, 150, 0, 7); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = GOLD_D; ctx.beginPath(); ctx.arc(0, 0, 124, 0, 7); ctx.stroke();
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283 + t * 0.35; ctx.fillStyle = i % 3 ? GOLD_D : BUTTER; ctx.fillRect(Math.cos(a) * 137 - 4, Math.sin(a) * 137 - 4, 8, 8); }
+    ctx.restore();
+    sd(ctx, 200, 372, 250, face, PLAYER, 0, false, t);
+    // 떠오르는 빛 알갱이
+    for (let i = 0; i < 10; i++) { const k = (t * 0.25 + i / 10) % 1; sparkle(ctx, 90 + ((i * 97) % 220), 380 - k * 300, 6 * (1 - k), 0.8 * (1 - k)); }
+  }
+
+  return { drawMaze, handover, preview };
+}

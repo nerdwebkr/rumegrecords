@@ -1,0 +1,106 @@
+/* ── 루멕 사진첩 = 컴퓨터 바탕화면 (2026-11-10) ── */
+
+/* 바탕화면 = 라운지와 같은 쿨톤 베이지 */
+.room {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  background: #ebe7df;
+  font-family: "Segoe UI", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+/* 폴더들: 왼쪽 위부터 세로로 채우고 넘치면 오른쪽 줄로 (윈도우 바탕화면처럼) */
+.desktop {
+  position: absolute; inset: 64px 16px 16px 56px; /* 위는 ← 버튼 자리, 왼쪽은 살짝 띄움 (2026-11-10 사장님 "왼쪽에 너무 딱 붙어") */
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 118px); grid-auto-columns: 100px;
+  gap: 6px 10px; align-content: start;
+}
+.folder {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  width: 100px; padding: 6px 4px; border: 1px solid transparent; border-radius: 3px;
+  background: none; cursor: pointer; color: #2a2622;
+}
+/* 마우스 올리면 옅은 파란 선택 상자 (바탕화면 아이콘처럼) */
+.folder:hover { background: rgba(120, 170, 230, .2); border-color: rgba(120, 170, 230, .45); }
+.folder:focus-visible { outline: none; background: rgba(120, 170, 230, .32); border-color: rgba(90, 150, 220, .7); }
+.icon { width: 56px; height: auto; display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .15)); }
+.label {
+  font-size: 12px; line-height: 1.3; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+
+/* ── 폴더 창 (탐색기처럼) ── */
+.winBg {
+  position: fixed; inset: 0; z-index: 10; background: rgba(30, 26, 22, .18);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .15s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+.win {
+  width: min(880px, 100%); height: min(620px, 100%);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #fff; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .12);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .28);
+  animation: pop .18s ease;
+}
+@keyframes pop { from { transform: scale(.96); opacity: 0; } }
+/* 제목 줄: 탭(폴더 아이콘 + 이름) · 오른쪽 ✕ */
+.titleBar { display: flex; align-items: flex-end; justify-content: space-between; background: #e7ecf3; padding: 6px 0 0 8px; }
+.tab {
+  display: flex; align-items: center; gap: 8px; max-width: 70%;
+  padding: 8px 14px; background: #fff; border-radius: 8px 8px 0 0; font-size: 13px; color: #222;
+}
+.tabIcon { width: 18px; flex: none; }
+.tabText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winClose {
+  align-self: stretch; width: 46px; border: none; background: none; cursor: pointer; font-size: 15px; color: #333;
+}
+.winClose:hover { background: #e81123; color: #fff; }
+/* 주소 줄 */
+.address {
+  display: flex; align-items: center; gap: 8px; margin: 8px 10px; padding: 7px 12px;
+  border: 1px solid #dcdfe4; border-radius: 4px; font-size: 13px; color: #222;
+  white-space: nowrap; overflow: hidden;
+}
+.sep { color: #888; }
+/* 사진 칸들: 썸네일 + 파일 이름 */
+.files {
+  flex: 1; overflow-y: auto; padding: 14px 14px 20px; border-top: 1px solid #eceef1;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 10px; align-content: start;
+}
+.file {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 6px;
+  border: 1px solid transparent; border-radius: 3px; background: none; cursor: pointer;
+}
+.file:hover { background: #e5f1fb; border-color: #cce4f7; }
+/* 정사각 칸 안에 사진 비율 그대로, 아래쪽에 붙임 */
+.thumbBox { width: 100%; aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: center; }
+.thumbWide { width: 100%; height: auto; display: block; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.thumbTall { height: 100%; width: auto; max-width: 100%; display: block; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.fileName { font-size: 13px; color: #222; }
+/* 아래 상태 줄 */
+.status { padding: 6px 14px; font-size: 12px; color: #555; border-top: 1px solid #eceef1; }
+
+/* ── 크게 보기 ── */
+.zoomImg {
+  max-width: 88vw; max-height: 84vh; width: auto; height: auto; display: block; cursor: default;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}
+.zoomNav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 30px; line-height: 1;
+}
+.zoomNav:hover { background: rgba(255, 255, 255, .3); }
+.zoomPrev { left: 14px; }
+.zoomNext { right: 14px; }
+.zoomName { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; pointer-events: none; }
+
+/* 폰: 창이 화면 가득, 썸네일 3줄 */
+@media (max-width: 600px) {
+  .winBg { padding: 0; }
+  .win { width: 100%; height: 100%; border-radius: 0; }
+  .files { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 4px; padding: 10px 8px; }
+  .fileName { font-size: 12px; }
+  .zoomNav { width: 38px; height: 38px; font-size: 24px; }
+  .zoomPrev { left: 6px; }
+  .zoomNext { right: 6px; }
+}

@@ -1,0 +1,155 @@
+/* ── 이달의 술과 바이츠 (MonthArticle.tsx) ── 술 메뉴 첫 화면 위에 덮는 기사. 2026-12-05 잡지 펼친 면 모양 (그 전 = 루멕 신문 1면, art/backup_MonthArticle.newspaper.*.txt) */
+.wrap {
+  --ink: #111;
+  --line: 1.5px solid var(--ink);
+  --font: var(--f-outfit), var(--f-pretendard), sans-serif;
+  position: fixed; inset: 0; z-index: 3; background: #ebe7df;
+  container-type: inline-size; /* 아래 @container 기준 = 이 기사 상자 폭 (술 검색 반쪽 창이면 반쪽 폭, 2026-12-01) */
+  font-family: var(--font); color: var(--ink); word-break: keep-all;
+}
+.wrap button { font-family: inherit; }
+.scroll { position: absolute; inset: 0; overflow-y: auto; padding: 64px 16px 48px; }
+.layout { display: grid; grid-template-columns: 196px minmax(0, 940px); gap: 34px; justify-content: center; align-items: start; }
+
+/* 왼쪽 카테고리 (네이버 블로그처럼) : 내려 읽어도 붙어 있음 */
+.side { position: sticky; top: 24px; padding: 2px 0 14px; border-top: 2px solid var(--ink); border-bottom: 1px solid #c9c2b5; font-size: 13.5px; line-height: 1.3; }
+.side h2 { padding: 12px 4px 11px; border-bottom: 1px solid #c9c2b5; font-size: 14px; font-weight: 600; }
+.side em { font-style: normal; color: #8a8378; font-size: 12px; }
+.side ul { list-style: none; }
+.side button { display: block; width: 100%; padding: 6px 4px; border: 0; background: none; color: inherit; font-size: inherit; text-align: left; cursor: pointer; }
+.side button:hover { text-decoration: underline; }
+.side .now { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.all { margin-top: 8px; }
+.cat { margin-top: 4px; padding: 9px 4px 5px; border-top: 1px dashed #c9c2b5; font-weight: 600; }
+.cat em, .all em { font-weight: 400; }
+.year { padding: 5px 4px 5px 8px; }
+.side li button { padding-left: 24px; }
+.side i { margin-right: 5px; font-style: normal; color: #a49c90; }
+.fresh { display: inline-block; margin-left: 5px; width: 14px; height: 14px; border-radius: 50%; background: #e5432d; color: #fff; font-size: 9.5px; font-weight: 600; line-height: 14px; text-align: center; vertical-align: 1px; }
+.listBtn { display: none; }
+
+/* 전체보기 = 글 목록 */
+.posts { padding: 26px 28px 30px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 10px 30px rgba(0, 0, 0, .12); }
+.posts h1 { padding-bottom: 12px; border-bottom: 1.5px solid var(--ink); font-size: 18px; font-weight: 600; }
+.posts h1 em { margin-left: 4px; font-style: normal; font-size: 13px; font-weight: 400; color: #8a8378; }
+.posts ul { list-style: none; }
+.posts li { border-bottom: 1px solid #e3ded5; }
+.posts button { display: flex; gap: 18px; align-items: center; width: 100%; padding: 16px 4px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.posts img { width: 92px; height: 92px; object-fit: cover; flex: none; }
+.posts button > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13.5px; color: #5c564d; }
+.posts strong { font-size: 16.5px; font-weight: 600; color: var(--ink); }
+.posts button:hover strong { text-decoration: underline; }
+.posts button em { font-style: normal; font-size: 12.5px; color: #8a8378; }
+
+/* 좁은 상자: 종이를 내려도 ← · 홈과 안 겹치게 위를 비워 둠, 카테고리는 오른쪽 위 버튼으로
+   2026-12-01 사장님 "컴퓨터에서도 카테고리를 휴대폰처럼 위로" — 화면 폭(@media) 대신 상자 폭(@container): 검색 반쪽 창(약 720px)도 이 모양 */
+@container (max-width: 1180px) {
+  .scroll { top: 60px; padding-top: 4px; }
+  .layout { display: block; max-width: 940px; margin: 0 auto; }
+  /* 카테고리 = 오른쪽 위 버튼을 누르면 종이 위로 펼쳐짐 */
+  .listBtn { display: block; position: absolute; top: 14px; right: 16px; z-index: 2; padding: 6px 13px; border: 1.5px solid var(--ink); background: #fffaf0; color: var(--ink); font-size: 13.5px; cursor: pointer; }
+  .side { display: none; position: static; margin-bottom: 14px; padding: 2px 16px 14px; border: 1.5px solid var(--ink); background: #fffaf0; }
+  .sideOpen { display: block; }
+  .side button { padding-top: 9px; padding-bottom: 9px; }
+}
+@container (max-width: 759px) {
+  .scroll { top: 54px; padding: 2px 8px 32px; }
+  .listBtn { top: 10px; right: 10px; }
+  .posts { padding: 18px 14px 20px; }
+  .posts img { width: 76px; height: 76px; }
+}
+
+/* ── 잡지 펼친 면 (2026-12-05 사장님이 보낸 일본 음식 잡지 "JAPAN EATS" 펼친 면 참고) ──
+   종이 = 연한 미색, 가운데 접힌 자리 그림자 / 사진 = 배경 지운 누끼·둥근 사진 + 얇은 번호 01·02 + 얇은 테두리 네모 글 상자
+   글자: 영문 Georgia(제목 기울임) → 한글 나눔명조(--f-myeongjo) / 번호·작은 영문 줄 = Outfit */
+.spread {
+  display: grid; grid-template-columns: 1fr 1fr; background: #fbfaf6; color: #1a1a1a;
+  font-family: Georgia, var(--f-myeongjo), serif; word-break: keep-all;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 14px 36px rgba(0, 0, 0, .16);
+}
+.page { position: relative; display: flex; flex-direction: column; min-height: 660px; padding: 28px 30px 22px; }
+.pageL { background: linear-gradient(to left, rgba(0, 0, 0, .07), transparent 7%); }  /* 접힌 자리 그림자 */
+.pageR { background: linear-gradient(to right, rgba(0, 0, 0, .07), transparent 7%); }
+.folio, .pageNo { font-family: var(--f-outfit), sans-serif; font-size: 10px; letter-spacing: .16em; color: #777; }
+.folioR, .pageNoR { text-align: right; }
+.pageNo { margin-top: auto; padding-top: 18px; font-size: 9.5px; color: #999; }
+/* 제목 = 크기가 다른 글자를 뭉친 덩어리, 왼쪽 면 오른쪽 위 (2026-12-05 사장님이 보낸 "g e me oeng" 글자 로고처럼, 원 테두리 없음)
+   큰 숫자 "12"(Georgia) | 오른쪽 위 "월" · 그 아래 "이달의" / 맨 아래 줄 "술과" · "바이츠" (높이 살짝 엇갈림), 글자 덩어리는 한 덩어리로 바짝 모음
+   크기 = h1 글자 크기 하나로 (숫자 1em, 나머지는 그 비율): 넓은 화면 132px · 반쪽 창(480~759px) 120px · 폰 66px (2026-12-05 "좀 더 줄여줘, 컴퓨터는 특히", 그 전 192 · 164 · 82px)
+   (같은 날: 왼쪽 위 "Rumeg" → "12월" → 기울임 뺌 → 테두리 원 안 → "원 안 말고 사진처럼" → 노트북 1.5배·폰 조금 작게
+    → 잠깐 글자를 원 곡선으로 기울임 → "둥글게 할 필요 없어, 크기만 더 키우고 간격 사방으로" → "너무 벌렸어, 원 안에 들어오게 더 모아줘") */
+.title { align-self: flex-end; margin: 6px 6px 0 0; }
+.title h1 {
+  display: grid; grid-template-columns: auto auto; grid-template-areas: "num mon" "num a" "low low";
+  align-items: end; column-gap: .04em; row-gap: 0; font-family: var(--f-myeongjo), serif; font-size: 132px; font-weight: 400; line-height: 1;
+}
+.tNum { grid-area: num; align-self: center; font-family: Georgia, serif; font-size: 1em; letter-spacing: -.02em; line-height: .78; }
+.tMon { grid-area: mon; justify-self: start; font-size: .39em; }
+.tA { grid-area: a; justify-self: start; font-size: .28em; letter-spacing: .06em; margin: .1em 0 .04em; }
+.tLow { grid-area: low; justify-self: center; display: flex; align-items: flex-end; gap: .3em; margin: .22em 0 0 .3em; font-size: .28em; letter-spacing: .06em; }
+.tB { transform: translateY(.06em); }
+.tC { font-size: 1.12em; transform: translateY(-.03em); }
+/* 번호 = 얇고 큰 숫자 */
+.no { font-family: var(--f-outfit), sans-serif; font-weight: 300; font-size: 40px; line-height: 1; }
+/* 네모 글 상자 = 얇은 테두리, 위 제목(가운데 대문자) + 줄 + 작은 글 */
+.box { border: 1px solid #222; padding: 9px 12px 12px; background: #fbfaf6; font-size: 13.5px; line-height: 1.75; } /* 작은 명조는 들쭉날쭉해 보여서 13.5px, 한글 양쪽 정렬은 띄어쓰기가 벌어져서 안 씀 */
+.box h2, .box h3 { margin: 0 0 7px; padding-bottom: 6px; border-bottom: 1px solid #222; font-family: Georgia, var(--f-myeongjo), serif; font-weight: 400; font-size: 13px; letter-spacing: .14em; text-align: center; }
+.box h2, .box h3 { font-size: 16.5px; letter-spacing: .1em; -webkit-text-stroke: .45px currentColor; } /* 술·바이츠 이름 · TASTING NOTE = 살짝 굵고 크게 (2026-12-05 사장님, TASTING NOTE 도 "키워줘야지"). 명조엔 중간 굵기가 없어서(400 다음이 아주 굵은 800) 글자 테두리를 얇게 덧그려 살짝만 굵게 */
+.box p + p { margin-top: 6px; }
+.boxSub { margin-bottom: 6px; font-size: 11.5px; color: #666; text-align: center; }
+.more { display: block; margin: 8px 0 0 auto; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.writer { text-align: right; }
+/* 01 술 (2026-12-05 사장님 "01 아래 SUNTORY OLD, 바로 밑에 테이스팅 노트, 정사각형 상자에 설명")
+   넓은 화면: 병 | 01 + 이름 / 맛(이름 바로 밑, 남는 높이는 맨 아래 빈 줄이 받음) → 아래 오른쪽에 정사각형 이야기 상자 */
+.drink { display: grid; grid-template-columns: 44% 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: "pic head" "pic notes" "pic ." "sq sq"; column-gap: 18px; align-items: start; margin-top: 18px; }
+.bottle { grid-area: pic; display: block; width: 88%; margin: 0 auto; filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .2)); }
+.drinkHead { grid-area: head; display: flex; flex-direction: column; gap: 8px; } /* "01" 아래에 이름 (같은 날 "01 아래에 붙여줘", 잠깐 옆) */
+.drinkName { font-family: Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.1; letter-spacing: .04em; -webkit-text-stroke: .5px currentColor; }
+.drinkSub { margin-top: 4px; font-size: 11.5px; color: #666; }
+.notes { grid-area: notes; margin-top: 14px; }
+/* 정사각형 상자 = 술 이야기 (글이 넘치면 그만큼 길어짐) */
+.square { grid-area: sq; justify-self: end; width: 72%; margin: 16px -14px 0 0; padding: 14px 18px 12px; } /* 2026-12-05 "위아래 공백 줄여줘" → 정사각형 비율 뺌, 글 높이만큼 / "오른쪽으로 살짝 길어져도" → 폭 66→72% + 오른쪽 여백 안으로 14px */
+/* 맛 = 상자 없이: 작은 제목 TASTING NOTE + 짧은 줄 + 향·맛·여운 (2026-12-05 사장님 "박스 없이 자연스레", 그 전 = 얇은 테두리 상자) */
+.notes { font-size: 13.5px; line-height: 1.6; } /* 12.5 → 13.5px "키워줘" */
+.notesHead { display: inline-block; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid #222; font-family: Georgia, serif; font-size: 13px; letter-spacing: .16em; -webkit-text-stroke: .35px currentColor; }
+.notes dl { margin: 0; }
+.notes dl div { display: flex; gap: 10px; }
+.notes dt { flex: none; width: 2.3em; color: #888; }
+.notes dd { margin: 0; }
+/* 02 바이츠 = 01 술과 같은 틀 (2026-12-05 사장님 "01처럼 02 밑에 팥 토스트, 사진도 산토리 올드 크기처럼 줄여줘")
+   왼쪽 = 둥근 사진(칸 폭 가득 — 병보다 작아 보여서 "조금 더 키워도") | 오른쪽 = "02" → 영문 이름 → 한글 이름 작은 줄 / 아래 = 제목 없는 글 상자가 오른쪽으로 비껴 사진 아래쪽에 살짝 올라 붙음
+   (그 전 = 사진 왼쪽 크게 72% + 02 는 사진 왼쪽 위 모서리) */
+.bite { display: grid; grid-template-columns: 44% 1fr; grid-template-rows: auto 1fr; grid-template-areas: "pic head" "pic box"; column-gap: 18px; align-items: start; margin-top: 16px; }
+.plate { grid-area: pic; display: block; width: 100%; aspect-ratio: 1; margin: 0 auto; filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .18)); }
+.biteName { font-family: var(--f-myeongjo), serif; letter-spacing: .02em; } /* 한글 이름이라 명조 (01 영문 이름과 같은 크기·굵기, 같은 날 잠깐 영문 "TOAST WITH REDBEAN" → "원래대로") */
+/* 글 상자 = 이름 바로 아래 오른쪽 칸, 왼쪽으로 사진 위에 걸침 (2026-12-05 "폭을 줄여서 팥토스트 아래에 사진과 겹치면서") */
+.bite .box { grid-area: box; position: relative; margin: 14px 0 0 -48px; }
+
+/* 좁을 때(759px 아래 = 폰·반쪽 창): 두 면을 위아래로 */
+@container (max-width: 759px) {
+  .spread { grid-template-columns: 1fr; }
+  .page { min-height: 0; padding: 22px 16px 18px; }
+  /* 두 면 사이 = 줄·작은 글씨 없이 바로 이어 붙임 (2026-12-05 사장님 "선 없애고 더 자유형식으로", 그 전 = 점선 + 아래·위 작은 영문 줄) */
+  .pageL { background: none; padding-bottom: 0; }
+  .pageR { background: none; padding-top: 0; }
+  .pageL .pageNo, .pageR .folio { display: none; }
+  .title h1 { font-size: 120px; }
+  /* 정사각형 상자 = 맛 아래 오른쪽 칸으로 올림 ("오른쪽 위로 올려줘") */
+  .drink { grid-template-columns: 40% 1fr; grid-template-rows: auto auto auto 1fr; grid-template-areas: "pic head" "pic notes" "pic sq" ". sq"; column-gap: 14px; }
+  .bottle { width: 100%; max-width: 200px; } /* 반쪽 창(약 700px)에서 너무 커지지 않게 */
+  .square { justify-self: stretch; width: auto; margin: 18px 0 0; padding: 10px 14px; } /* 오른쪽 칸 끝까지 ("오른쪽으로 길어져도") */
+  .box { padding: 8px 10px 10px; font-size: 13px; }
+  .no { font-size: 32px; }
+  .drinkName { font-size: 19px; }
+  .bite { grid-template-columns: 40% 1fr; column-gap: 14px; margin-top: 26px; }
+  .plate { width: 100%; max-width: 240px; } /* 병(최대 200px)과 비슷해 보이게 조금 크게 */
+  .bite .box { justify-self: start; max-width: 380px; margin-left: -70px; }
+}
+/* 폰(480px 아래): 제목 82px ("조금 줄여줘") */
+@container (max-width: 479px) {
+  .title h1 { font-size: 66px; }
+  /* 폰은 오른쪽 칸이 좁아 이야기 상자는 병 아래 폭 전체 */
+  .drink { grid-template-rows: auto auto 1fr auto; grid-template-areas: "pic head" "pic notes" "pic ." "sq sq"; }
+  .square { justify-self: center; width: min(100%, 280px); }
+  .bite .box { margin: 12px 0 0 -56px; }
+}

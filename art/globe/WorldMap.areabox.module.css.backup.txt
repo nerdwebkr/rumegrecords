@@ -1,0 +1,142 @@
+/* ── 술 세계지도 (WorldMap.tsx) ── 라운지 베이지 바탕 위 3D 게임판 + 먹색 글씨 */
+.wrap { position: fixed; inset: 0; z-index: 3; background: #ebe7df; color: #1c1a17; overflow: hidden; }
+.stage { position: absolute; inset: 0; isolation: isolate; } /* 이름표가 위 칸·카드를 덮지 않게 */
+.canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #6b655c; }
+
+/* 지도 위 이름표 */
+.label {
+  position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: auto; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1.5px solid #1c1a17; border-radius: 999px;
+  background: #fffaf0; font: inherit; font-size: 12.5px; color: #1c1a17; white-space: nowrap; will-change: transform;
+}
+.label b { font-weight: 600; }
+.label i, .types i, .strip i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.label em { font-style: normal; font-size: 11px; color: #6b655c; }
+.label:hover, .label:focus-visible, .label.on { background: #1c1a17; color: #fffaf0; z-index: 2; outline: none; }
+.label:hover em, .label.on em { color: #d8d2c6; }
+.big { font-size: 14px; font-weight: 700; padding: 6px 13px; }
+.home { position: absolute; left: 0; top: 0; visibility: hidden; font-size: 11px; font-weight: 600; padding: 1px 6px; background: #1c1a17; color: #fffaf0; white-space: nowrap; }
+
+/* 위스키 번호 핀 + 진짜 자리까지 선 */
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lines line { stroke: #1c1a17; stroke-width: 1.2; visibility: hidden; }
+.lines .lineOn { stroke-width: 2.4; }
+.pin {
+  position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: auto; cursor: pointer; will-change: transform;
+  display: flex; align-items: center; gap: 5px; padding: 0; min-width: 28px; height: 30px; border: 1.5px solid #1c1a17; border-radius: 999px;
+  background: #fffaf0; color: #1c1a17; font: inherit; font-size: 14px; white-space: nowrap;
+}
+.pin b { width: 26px; flex: none; text-align: center; font-weight: 700; font-size: 13px; }
+.pin span { padding-right: 13px; font-weight: 600; }
+.pin:hover, .pin:focus-visible, .pinOn { background: #1c1a17; color: #fffaf0; z-index: 3; outline: none; }
+
+/* 지역 이름표 (스코틀랜드 → 스페이사이드 …) */
+.areaPin {
+  position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: auto; cursor: pointer; will-change: transform;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 14px 9px; border: 1.5px solid #1c1a17; background: #fffaf0; color: #1c1a17; font: inherit; text-align: left; white-space: nowrap;
+}
+.areaPin b { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 700; }
+.areaPin i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(28, 26, 23, .5); flex: none; }
+.areaPin em { font-style: normal; font-weight: 600; font-size: 13px; color: #8a8175; }
+.areaPin span { font-size: 13px; color: #5c564d; }
+.areaPin:hover, .areaPin:focus-visible, .areaPinOn { background: #1c1a17; color: #fffaf0; z-index: 3; outline: none; }
+.areaPin:hover span, .areaPinOn span, .areaPin:hover em, .areaPinOn em { color: #d8d2c6; }
+
+/* 왼쪽 위 제목 */
+/* 2026-12-03 사장님 "헤더 박스를 좀 줄여줘": 여백·제목·칩·안내 글 작게 (그 전 = 여백 14·18, 제목 26px, 칩 34px, 안내 14px — art/globe/WorldMap.pc_bighead.module.css.backup.txt) */
+.head { position: absolute; left: 68px; top: 18px; max-width: 420px; padding: 10px 14px 11px; background: #fffaf0; border: 1.5px solid #1c1a17; }
+.title { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+.types { display: flex; gap: 5px; margin-top: 8px; pointer-events: auto; flex-wrap: wrap; }
+.types button, .strip button, .zoom button {
+  display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border: 1px solid #cfc8bb; border-radius: 999px;
+  background: #fffaf0; font: inherit; font-size: 13.5px; color: #1c1a17; cursor: pointer; white-space: nowrap; flex: none;
+}
+.types button:hover, .strip button:hover, .zoom button:hover { border-color: #1c1a17; }
+.types button { height: 28px; padding: 0 10px; gap: 5px; font-size: 12.5px; } /* 제목 상자 칩 = 작게 (나라 목록·확대 버튼은 그대로) */
+.types .typeOn, .strip .stripOn { background: #1c1a17; border-color: #1c1a17; color: #fffaf0; }
+.easy { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: #4a453e; word-break: keep-all; }
+.easy b { margin-right: 4px; color: #1c1a17; }
+
+/* 아래 나라 목록 — 3D 가 안 나오는 기기에서만 (2026-12-03 사장님 "없애줘") · 제목 상자 left 124 → 68 (같은 날 "왼쪽으로 더", ← 버튼 바로 옆) · 확대 버튼 bottom 76 → 24 (폰 56 → 16) */
+.strip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 12px 24px 18px; overflow-x: auto; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.strip button:first-child { margin-left: auto; }
+.strip button:last-child { margin-right: auto; }
+.zoom { position: absolute; left: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.zoom button { width: 38px; height: 38px; padding: 0; justify-content: center; font-size: 19px; }
+.zoom .worldBtn { width: auto; padding: 0 13px; font-size: 13px; }
+
+/* 설명 카드 */
+.card {
+  position: absolute; right: 24px; top: 24px; bottom: 76px; width: 372px; overflow-y: auto; padding: 26px 26px 30px;
+  background: #fffaf0; border: 1.5px solid #1c1a17; animation: cardIn .32s cubic-bezier(.2, .9, .3, 1.15);
+}
+@keyframes cardIn { from { opacity: 0; transform: translateX(30px); } }
+@keyframes cardUp { from { opacity: 0; transform: translateY(60px); } }
+.cardClose { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; border: none; background: none; font-size: 18px; cursor: pointer; color: inherit; }
+.cardTypes { display: flex; gap: 5px; padding-right: 40px; }
+.cardTypes span { padding: 3px 9px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 600; }
+.card p, .card li { font-size: 15px; line-height: 1.65; word-break: keep-all; }
+.card .cardTypes span { line-height: 1.4; }
+.card .cardPlace { margin-top: 14px; font-size: 14px; color: #6b655c; }
+.cardTitle { margin-top: 2px; font-size: 23px; font-weight: 700; line-height: 1.3; word-break: keep-all; }
+.card .cardStory { margin-top: 12px; }
+.card h4 { margin: 22px 0 6px; font-size: 14px; font-weight: 700; }
+.make { padding-left: 1.3em; }
+.make li + li { margin-top: 3px; }
+.card .tip { margin-top: 20px; padding: 12px 14px; background: #f1ead9; font-size: 14px; }
+.tip b { display: block; font-size: 13px; }
+.cardDrinks { display: flex; flex-direction: column; gap: 6px; }
+.cardDrinks button { display: flex; flex-direction: column; gap: 1px; padding: 10px 13px; border: 1px solid #1c1a17; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cardDrinks button:hover, .cardDrinks button:focus-visible { background: #1c1a17; color: #fffaf0; outline: none; }
+.cardDrinks strong { font-size: 15px; }
+.cardDrinks span { font-size: 12.5px; opacity: .7; }
+
+/* 카드: 지역 고르기 목록 */
+.areaDot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(28, 26, 23, .5); flex: none; }
+.cardTitle .areaDot { width: 17px; height: 17px; margin-right: 9px; }
+.areaList { display: flex; flex-direction: column; gap: 6px; }
+.areaList button { display: grid; grid-template-columns: 22px 1fr; align-items: center; row-gap: 1px; padding: 10px 13px; border: 1px solid #1c1a17; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.areaList strong { font-size: 15.5px; }
+.areaList em { font-style: normal; font-weight: 600; font-size: 13px; opacity: .6; }
+.areaList span { grid-column: 2; font-size: 13px; line-height: 1.45; opacity: .75; word-break: keep-all; }
+.areaList button:hover, .areaList button:focus-visible, .areaList .rowOn { background: #1c1a17; color: #fffaf0; outline: none; }
+
+/* 카드 안 위스키 목록 (지도 이름표와 같은 번호) */
+.card .areaName { margin-bottom: 7px; font-size: 13.5px; line-height: 1.5; color: #4a453e; }
+.areaName b { display: block; font-size: 15px; color: #1c1a17; }
+.cardDrinks .numbered { display: grid; grid-template-columns: 26px 1fr; column-gap: 9px; align-items: center; }
+.numbered i { grid-row: 1 / 3; width: 24px; height: 24px; border: 1.5px solid currentColor; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-weight: 700; font-size: 11.5px; }
+.cardDrinks .rowOn { background: #1c1a17; color: #fffaf0; }
+
+@media (max-width: 700px) {
+  /* 폰 정리 (2026-12-03 사장님 "화면 레이아웃 비율이 너무 안 좋아, 깔끔하게"): 제목 = ← 옆 한 줄 · 종류 칩 작게 한 줄 · 안내 한 줄 크기
+     · 확대 버튼 = 나라 목록 바로 위 오른쪽에 가로 한 줄(세계 전체 · − · +) · 지구본 = 그 사이 남은 자리 가운데 (WorldMap.tsx inset 이 잼)
+     그 전 = 제목 가운데·버튼 세로 3단 (art/globe/WorldMap.phone_old.*) */
+  .head { left: 0; right: 0; top: 0; max-width: none; padding: 14px 16px 12px; border-width: 0 0 1.5px; }
+  .title { padding-left: 40px; font-size: 19px; line-height: 26px; } /* 왼쪽 40px = ← 버튼 자리 */
+  .types { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 5px; margin: 12px -16px 0; padding: 0 16px; }
+  .types button { height: 30px; padding: 0 10px; gap: 5px; font-size: 12.5px; }
+  .easy { margin-top: 9px; font-size: 12.5px; line-height: 1.5; }
+  .hasCard .easy { display: none; }
+  .strip { gap: 5px; padding: 8px 16px 14px; }
+  .strip button { height: 32px; padding: 0 11px; gap: 5px; font-size: 13px; }
+  .zoom { left: auto; right: 16px; bottom: 16px; flex-direction: row-reverse; align-items: center; gap: 6px; }
+  .zoom button { width: 34px; height: 34px; font-size: 17px; }
+  .zoom .worldBtn { width: auto; padding: 0 12px; font-size: 12.5px; }
+  .hasCard .zoom, .hasCard .strip { display: none; }
+  .areaPin { padding: 5px 9px 6px; gap: 0; border-width: 1.2px; }
+  .areaPin b { font-size: 13.5px; gap: 5px; }
+  .areaPin i { width: 10px; height: 10px; }
+  .areaPin em { font-size: 11.5px; }
+  .areaPin span { font-size: 11px; }
+  .pin { height: 26px; font-size: 12px; gap: 3px; border-width: 1.2px; }
+  .pin span { padding-right: 7px; }
+  /* 유럽은 나라가 붙어 있어서 폰에선 점만, 고른 곳만 이름 */
+  .tight:not(.on) { padding: 6px; }
+  .tight:not(.on) b { display: none; }
+  .card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 56%; padding: 22px 20px 30px; border-width: 1.5px 0 0; animation-name: cardUp; }
+}
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }

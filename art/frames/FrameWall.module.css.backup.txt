@@ -1,0 +1,40 @@
+/* ── 루멕 사진첩 = 액자 벽 (2026-11-10, 진짜 액자 사진 + 루멕 사진) ── */
+
+/* 화면 전체 = 라운지와 같은 쿨톤 베이지 벽 */
+.room {
+  position: fixed; inset: 0; z-index: 100; overflow: auto;
+  background: #ebe7df;
+  display: flex; align-items: center; justify-content: center;
+  padding: 64px 16px 32px; /* 위는 ← 버튼 자리 */
+}
+
+/* 액자 벽: 가로·세로 둘 다 화면 안에 들어오는 크기 (최대 1100px). --ratio = 벽 가로/세로 (FrameWall.tsx 가 넣음) */
+.wall {
+  position: relative; flex: none;
+  width: min(100%, calc((100svh - 110px) * var(--ratio)), 1100px);
+}
+
+/* 액자 하나 = 진짜 액자 사진 + 창 자리에 루멕 사진. 벽에 걸린 그림자 */
+.frame {
+  position: absolute;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .16)) drop-shadow(0 8px 14px rgba(0, 0, 0, .14));
+  transition: transform .2s ease;
+}
+.frame:hover { transform: translateY(-3px); }
+.frameImg { width: 100%; height: 100%; display: block; user-select: none; }
+
+/* 창 자리 루멕 사진: 창 비율에 맞춰 잘라 꽉 채움 + 살짝 안쪽 그림자 (매트 아래로 들어간 느낌) */
+.photo { position: absolute; padding: 0; border: none; background: #ddd; cursor: zoom-in; overflow: hidden; }
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 2px rgba(0, 0, 0, .35); pointer-events: none; }
+
+/* 크게 보기 */
+.zoomImg {
+  max-width: 94vw; max-height: 88vh; width: auto; height: auto; display: block; cursor: default;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}
+
+/* 폰: 양옆 여백 줄임 */
+@media (max-width: 600px) {
+  .room { padding: 64px 8px 24px; }
+}

@@ -1,0 +1,106 @@
+/* ── 산타 게임 (SantaGame.tsx) ── 바 화면 위에 작게 뜨는 창 (뒤에 바가 보임)
+   2026-11-26 사장님 "졸라맨답게 굉장히 심플하게": 크림색 바탕 + 먹선 테두리, 장식 없음 (그 전 판타지풍 = art/santa/*.fantasymake.*) */
+.screen { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(30, 25, 20, .3); color: #1f1b18; word-break: keep-all; }
+.win { position: relative; width: min(500px, 100%); height: min(780px, 100%); overflow: hidden auto; background: #fdf9f3; border: 2.5px solid #1f1b18; border-radius: 14px; box-shadow: 0 12px 36px rgba(30, 25, 20, .25); }
+.back { position: absolute; top: 6px; left: 6px; z-index: 6; color: #1f1b18; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+.screen h1 { font-size: 24px; line-height: 1.3; }
+.screen p { font-size: 15px; line-height: 1.6; }
+.screen button { font: inherit; }
+
+.win.compact { height: auto; max-height: 100%; width: min(340px, 100%); } /* 캐릭터 생성 = 작은 창 (2026-11-27 사장님 "사진만으로 줄여서") */
+
+/* 1. 캐릭터 생성: 제목 · 사진 안내 · 동그란 사진 칸(앞 카메라, 거울처럼) · 버튼 하나 */
+.make { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 22px 22px; text-align: center; }
+.lens { width: 168px; height: 168px; margin: 6px 0; flex: none; border: 2.5px solid #1f1b18; border-radius: 50%; overflow: hidden; background: #f3ede2; display: flex; align-items: center; justify-content: center; color: #b3a995; font-size: 15px; } /* 동그란 사진 칸 */
+.lens video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); } /* 거울처럼 */
+.make button { min-width: 130px; padding: 9px 22px; border: 2px solid #1f1b18; border-radius: 999px; background: #1f1b18; color: #fdf9f3; font-size: 15px; cursor: pointer; }
+.make button:disabled { opacity: .35; cursor: default; }
+.screen .err { color: #b9554c; }
+.screen .small { margin-top: -6px; font-size: 13px; color: #8a8378; } /* 제목 바로 아래 사진 안내 (본문보다 살짝 작게) */
+
+/* 2. 우주 구조 (닷지): 위 = 구조한 직원 · 우주선 쪽, 가운데 = 우주 판, 아래 = 하는 법 */
+.maze { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 52px 8px 6px; user-select: none; -webkit-user-select: none; }
+.hud { display: flex; justify-content: space-between; align-items: baseline; padding: 0 10px 8px; font-size: 15px; }
+.hud b { font-size: 22px; }
+.saved { display: flex; align-items: center; gap: 5px; min-height: 30px; } /* 구한 사람 + 구한 직원 얼굴 (2026-11-27 사장님) */
+.saved img, .saved i { width: 28px; height: 28px; border: 1.5px solid #1f1b18; border-radius: 50%; object-fit: cover; }
+.saved i { display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; background: #f3ede2; }
+.hud em { font-style: normal; color: #b9554c; font-size: 13.5px; }
+.hud .off { color: #8a8378; }
+.hud .on { font-weight: 700; }
+.field { flex: 1; min-height: 0; border-top: 1.5px solid #1c1340; border-bottom: 1.5px solid #1c1340; touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+.field canvas { display: block; width: 100%; height: 100%; }
+.screen .how { padding: 0 10px 8px; text-align: center; font-size: 13.5px; color: #5c564d; } /* 게임 판 위 설명 (2026-11-27 사장님) */
+
+/* 결과 (판 가운데에) */
+.result { position: absolute; left: 50%; top: 50%; z-index: 2; width: min(300px, calc(100% - 40px)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 18px; border: 2px solid #1f1b18; border-radius: 14px; background: #fdf9f3; text-align: center; transform: translate(-50%, -50%); box-shadow: 0 8px 24px rgba(30, 25, 20, .18); }
+.screen .time { font-size: 20px; font-weight: 700; }
+.result p:not(.time) { font-size: 14px; color: #5c564d; }
+.result button { min-width: 110px; padding: 9px 22px; border: 2px solid #1f1b18; border-radius: 999px; background: #1f1b18; color: #fdf9f3; font-size: 15px; cursor: pointer; }
+
+/* 3. 기프티콘 */
+.gift { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 58px 20px 24px; }
+.con { position: relative; z-index: 1; width: min(310px, 100%); border: 2.5px solid #1f1b18; border-radius: 16px; overflow: hidden; background: #fffaf0; box-shadow: 0 10px 30px rgba(60, 45, 25, .16); }
+.photo { display: block; width: 100%; aspect-ratio: 16 / 11; object-fit: cover; border-bottom: 2.5px solid #1f1b18; }
+.info { position: relative; padding: 15px 18px 14px; }
+.logo { position: absolute; right: 14px; top: 13px; width: 74px; height: auto; }
+.badge { position: absolute; right: 10px; top: 8px; width: 82px; height: auto; } /* 특별 랜덤 바이츠: 로고 자리 = 내 UFO (2026-11-27 사장님) */
+.screen .kind { font-size: 13.5px; line-height: 1.3; font-weight: 700; color: #b9554c; }
+.screen .con h1 { margin: 3px 0 2px; font-size: 27px; }
+.screen .one { font-size: 13.5px; line-height: 1.4; color: #6b655c; }
+.rows { position: relative; margin: 0; padding: 13px 18px 15px; border-top: 2px dashed #b8ab94; font-size: 13.5px; }
+.rows::before, .rows::after { content: ""; position: absolute; top: -11px; width: 18px; height: 18px; border: 2.5px solid #1f1b18; border-radius: 50%; background: #ebe7df; } /* 양옆 뜯는 자리 */
+.rows::before { left: -13px; }
+.rows::after { right: -13px; }
+.rows div { display: flex; justify-content: space-between; gap: 12px; padding: 2.5px 0; }
+.rows dt { color: #8a8378; }
+.rows dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.rows .clock { font-size: 16px; font-weight: 700; color: #b9554c; }
+.usedCon > :not(.stamp) { opacity: .38; }
+.stamp { position: absolute; left: 50%; top: 34%; padding: 10px 20px; border: 3.5px solid #8f3834; border-radius: 10px; color: #8f3834; font-size: 22px; line-height: 1.3; text-align: center; white-space: nowrap; transform: translate(-50%, -50%) rotate(-11deg); background: rgba(255, 250, 240, .85); }
+.foot { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 84px; text-align: center; color: #5c564d; }
+.staffBtn, .ask button { padding: 9px 26px; border: 2px solid #1f1b18; border-radius: 999px; background: #ebe7df; color: #1f1b18; font-size: 15px !important; cursor: pointer; }
+.ask { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.ask p { width: 100%; }
+.ask button:first-of-type { background: #1f1b18; color: #fffaf0; }
+/* 쿠폰 화면 = 게임 창 없이 바 화면 위에 크림색 막 + 쿠폰 (2026-11-27 사장님 "비동기창 꺼지면서 편지지가 나오고") */
+.screen.dim { background: rgba(253, 249, 243, .92); animation: veil .5s both; }
+@keyframes veil { from { background: rgba(30, 25, 20, .3); } }
+.letterBox { position: relative; width: min(380px, 100%); height: 100%; overflow: hidden auto; }
+.backFixed { position: fixed; top: 14px; left: 14px; z-index: 6; color: #1f1b18; }
+
+/* 편지 봉투 → 쿠폰 (3초, SantaGame.tsx ENVELOPE 와 맞추기)
+   0~0.45초 봉투가 위에서 내려옴 → 0.7~1.2초 뚜껑이 열림 → 1.2~2.25초 쿠폰이 봉투에서 위로 빠져나옴 → 2.25~3초 봉투는 아래로 사라지고 쿠폰이 가운데로 */
+.pull { position: relative; width: min(310px, 100%); }
+.pull .con { width: 100%; }
+.envBack, .envFront, .envFlap { position: absolute; left: -15px; top: calc(100% - 32px); width: calc(100% + 30px); height: auto; overflow: visible; } /* 봉투 = 쿠폰 아래쪽에 겹친 자리 */
+.envBack, .envFront { aspect-ratio: 320 / 200; }
+.envFlap { aspect-ratio: 320 / 120; transform-origin: top center; }
+.envBack { z-index: 0; fill: #ecdfc6; }
+.envFront { z-index: 2; fill: #f6ecd9; }
+.envFlap { z-index: 3; fill: #f1e5cd; }
+.pull svg * { stroke: #1f1b18; stroke-width: 2.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pull svg .seal { fill: #c8463c; stroke: #7a2a1e; } /* 봉인 스티커 */
+.pulling { animation: group 3s cubic-bezier(.4, 0, .2, 1) both; }            /* 봉투+쿠폰 묶음: 봉투가 화면 가운데 오게 → 끝에 쿠폰이 가운데로 */
+.pulling .con { transform-origin: top center; animation: draw 3s cubic-bezier(.4, 0, .2, 1) both; } /* 쿠폰: 봉투 안(조금 작게) → 위로 빠져나옴 */
+.pulling .envFlap { animation: flap 3s both; }
+.pulling .envBack, .pulling .envFront { animation: sink 3s both; }
+@keyframes group { 0% { transform: translateY(calc(-50% - 104px)); opacity: 0; } 15%, 75% { transform: translateY(calc(-50% - 74px)); opacity: 1; } 100% { transform: none; } }
+@keyframes draw { 0%, 40% { transform: translateY(calc(100% - 24px)) scale(.9); } 75%, 100% { transform: none; } }
+@keyframes flap { 0%, 23% { transform: perspective(700px) rotateX(0); z-index: 3; } 40%, 75% { transform: perspective(700px) rotateX(180deg); z-index: 0; opacity: 1; } 95%, 100% { transform: translateY(70px) perspective(700px) rotateX(180deg); z-index: 0; opacity: 0; } }
+@keyframes sink { 0%, 75% { transform: none; opacity: 1; } 95%, 100% { transform: translateY(70px); opacity: 0; } }
+.closeX { position: absolute; top: -13px; right: -13px; z-index: 4; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border: 2.5px solid #1f1b18; border-radius: 50%; background: #fffaf0; cursor: pointer; } /* 쿠폰 오른쪽 위 모서리 닫기 (2026-11-27 사장님) */
+.closeX svg { width: 14px; height: 14px; fill: none; stroke: #1f1b18; stroke-width: 2.6; stroke-linecap: round; }
+.closeX.late { animation-delay: 0s; } /* 봉투 장면이 끝난 뒤에 생기니까 바로 살짝 나타남 */
+.late { animation: come .5s 2.7s both; } /* "직원에게 보여 주세요"는 봉투 장면이 끝날 때쯤 */
+@keyframes come { from { opacity: 0; visibility: hidden; } }
+
+.rows::before, .rows::after { background: #fdf9f3; } /* 뜯는 자리 구멍 = 창 바탕색 */
+
+/* 시험용 버튼 (개발 서버에서만) */
+.test { position: fixed; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; font-size: 12px; color: #8a8378; }
+.test button { padding: 5px 12px; border: 1.5px dashed #8a8378; border-radius: 8px; background: #f6f3ed; color: #3a352e; font-size: 12.5px !important; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen.dim { animation: none; }
+}

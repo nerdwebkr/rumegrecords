@@ -1,0 +1,246 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import NavButtons from "./NavButtons";
+import { uiFont } from "./fonts";
+import { MONTHS } from "./monthData";
+import { PRIZES, SLICES, draw, type Prize } from "./santaPrizes";
+import { newRun, press, resize, step, type Mode } from "./santaRun";
+import { makeDrawer } from "./santaDraw";
+import styles from "./SantaGame.module.css";
+
+// ── 산타를 잡아라 (바 선물 상자 누르면 열림, 2026-11-25 사장님, hash #santa) ──
+// 달리기 게임(산타 잡기) → 잡으면 산타가 선물 상자에서 룰렛을 꺼냄 → 돌려서 나온 상품을 쿠폰으로 직원에게 보여 줌
+// 하루(한국 시간 새벽 5시~다음 날 새벽 5시)에 룰렛 한 번. 새벽 5시가 지나면 쿠폰이 사라지고 다시 할 수 있음 (2026-11-25 사장님)
+// 게임 규칙·난이도 = santaRun.ts / 그림 = santaDraw.ts / 상품·확률 = santaPrizes.ts
+// 기억 = 이 폰·이 브라우저에만 (localStorage rumegSanta) : 새로고침해도 다시 못 돌림. 서버·DB 는 안 씀
+
+type Save = { day: string; caught?: boolean; prize?: string; used?: string }; // 날짜 · 산타를 잡았는지 · 나온 상품 · 직원이 확인한 시각
+const KEY = "rumegSanta";
+const TEST = process.env.NODE_ENV === "development"; // 개발 서버(localhost)에서만 true → 시험용 버튼. 배포하면 저절로 false (버튼 안 보임)
+const RESET_HOUR = 5; // 하루가 바뀌는 시각 (한국 시간 새벽 5시)
+
+// 한국 시간 (손님 폰이 어느 나라 시간이든)
+const korea = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour12: false, ...o }).format(new Date());
+const ymd = (ago = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now() - ago * 3600000); // 2026-12-01
+const today = () => ymd(RESET_HOUR); // 룰렛의 "오늘" = 5시간 전의 날짜 → 새벽 4시 59분까지는 어제
+const clock = () => korea({ hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+function load(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Save | null;
+    if (s?.day === today()) return s; // 어제 것은 버림
+  } catch {}
+  return { day: today() };
+}
+
+export default function SantaGame({ onClose }: { onClose: () => void }) {
+  const [save, setSave] = useState<Save>(load);
+  const [spinning, setSpinning] = useState(false);
+  const [round, setRound] = useState(0); // 시험용 버튼을 누를 때마다 화면을 새로 시작
+  const keepSave = (s: Save) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} setSave(s); };
+
+  // 새벽 5시가 지나면 처음으로 (다른 탭에서 바뀐 것도 맞춤)
+  useEffect(() => {
+    const check = () => setSave((s) => (s.day === today() ? s : { day: today() }));
+    const timer = setInterval(check, 1000);
+    const other = (e: StorageEvent) => { if (e.key === KEY) setSave(load()); };
+    window.addEventListener("storage", other);
+    return () => { clearInterval(timer); window.removeEventListener("storage", other); };
+  }, []);
+
+  // 시험용: 하루 한 번 제한 없이 다시 하기 (caught = 룰렛부터)
+  const again = (caught: boolean) => { setSpinning(false); keepSave({ day: today(), caught }); setRound((n) => n + 1); };
+
+  const prize = PRIZES.find((p) => p.id === save.prize);
+  return (
+    <div className={`${styles.screen} ${uiFont.className}`}>
+      <NavButtons className={styles.back} onExit={onClose} />
+      {prize && !spinning
+        ? <Coupon prize={prize} save={save} onUsed={() => keepSave({ ...save, used: clock().slice(0, 5) })} />
+        : save.caught || spinning
+          ? <Roulette key={round} onPick={(id) => { setSpinning(true); keepSave({ ...save, prize: id }); }} onDone={() => setSpinning(false)} />
+          : <Chase key={round} onCaught={() => keepSave({ day: today(), caught: true })} />}
+      {TEST && (
+        <div className={styles.test}>
+          <span>시험용 (배포하면 안 보임)</span>
+          <button type="button" onClick={() => again(false)}>게임 처음부터</button>
+          <button type="button" onClick={() => again(true)}>룰렛부터</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 화면 크기에 맞춘 캔버스: 게임 좌표(W×H)로 그리게 맞춰 줌. 매 장면 frame(지난 시간, W, H)
+function useCanvas(minW: number, height: number, frame: (dt: number, W: number, H: number, draw: ReturnType<typeof makeDrawer>) => void) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fn = useRef(frame);
+  useEffect(() => { fn.current = frame; });
+  useEffect(() => {
+    const cv = ref.current, ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const head = new Image();
+    head.src = "/images/page2/staff.webp"; // 사장님이 그린 바 직원 얼굴
+    const d = makeDrawer(ctx, head);
+    let W = minW, H = height, raf = 0, last = performance.now();
+    const fit = () => {
+      const cw = cv.clientWidth, ch = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+      if (!cw || !ch) return;
+      const k = Math.min(ch / height, cw / minW); // 좁은 폰에선 조금 작게 그려서 앞이 더 보이게
+      W = cw / k; H = ch / k;
+      cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+      ctx.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); // 다른 탭에 갔다 와도 한꺼번에 흐르지 않게
+      last = now;
+      fn.current(dt, W, H, d);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, [minW, height]);
+  return ref;
+}
+
+// ── 1. 산타 쫓기 ──
+function Chase({ onCaught }: { onCaught: () => void }) {
+  const run = useRef(newRun(800));
+  const [mode, setMode] = useState<Mode>("ready");
+  const [calm] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const done = useRef(false);
+  const left = useRef<HTMLParagraphElement>(null);
+
+  const cv = useCanvas(460, 340, (dt, W, H, d) => {
+    const r = run.current;
+    if (Math.abs(r.W - W) > 1) resize(r, W);
+    for (let t = dt; t > 0; t -= 1 / 120) step(r, Math.min(t, 1 / 120)); // 잘게 나눠 흘려서 느린 폰에서도 똑같이
+    if (r.mode !== mode) setMode(r.mode);
+    if (left.current) left.current.textContent = r.mode === "run" ? `산타까지 ${Math.ceil(r.gap * 100)}m` : "";
+    d.scene(r, W, H, calm);
+    if (r.mode === "caught" && r.modeT > 2.6 && !done.current) { done.current = true; onCaught(); }
+  });
+
+  // 누르면: 처음·놓친 뒤엔 시작, 달리는 중엔 폴짝
+  const tap = () => {
+    const r = run.current;
+    if (r.mode === "run") press(r);
+    else if (r.mode === "ready" || (r.mode === "fail" && r.modeT > 0.7)) { run.current = newRun(r.W, "run"); setMode("run"); } // 놓친 직후 헛누름은 무시
+  };
+  const tapRef = useRef(tap);
+  useEffect(() => { tapRef.current = tap; });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || !(e.code === "Space" || e.code === "ArrowUp" || e.code === "Enter")) return;
+      if ((e.target as HTMLElement).closest?.("button") && e.code !== "ArrowUp") return; // ← · 홈 버튼을 키보드로 누르는 중
+      e.preventDefault();
+      tapRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <main className={styles.chase} onPointerDown={(e) => { if (e.button === 0) tap(); }}>
+      <div className={styles.stageBox}>
+        <p ref={left} className={styles.left} aria-hidden="true" />
+        <canvas ref={cv} className={styles.stage} aria-label="산타를 잡아라 게임" />
+      </div>
+      <div className={styles.say} aria-live="polite">
+        {mode === "ready" && <><h1>산타를 잡아라</h1><p>화면을 누르면 폴짝! 장애물을 피해 산타를 따라잡으세요.<br />잡으면 산타가 선물 룰렛을 꺼내 줘요. (하루 한 번)</p><b>눌러서 시작</b></>}
+        {mode === "fail" && <><h1>산타를 놓쳤어요!</h1><p>몇 번이든 다시 쫓을 수 있어요.</p><b>눌러서 다시 쫓기</b></>}
+        {mode === "caught" && <><h1>잡았다!</h1><p>산타: “알았어요, 알았어요! 선물 상자 열어 줄게요.”</p></>}
+      </div>
+    </main>
+  );
+}
+
+// ── 2. 룰렛 ──
+const R = 150; // 룰렛 반지름
+const spot = (deg: number, r: number) => { const a = ((deg - 90) * Math.PI) / 180; return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`; };
+
+function Roulette({ onPick, onDone }: { onPick: (id: string) => void; onDone: () => void }) {
+  const [turn, setTurn] = useState<number | null>(null); // 돌린 각도 (null = 아직 안 돌림)
+  const t = useRef(0);
+  const cv = useCanvas(400, 172, (dt, W, H, d) => { t.current += dt; d.after(t.current, W, H, Math.min(1, Math.max(0, (t.current - 0.4) / 0.35))); });
+  const doneRef = useRef(onDone);
+  useEffect(() => { doneRef.current = onDone; });
+
+  function spin() {
+    if (turn !== null) return;
+    const { slice, angle } = draw();
+    setTurn(360 * 6 - angle);
+    onPick(slice.prize.id); // 도는 중에 새로고침해도 결과는 그대로 (다시 못 돌림)
+  }
+  // 다 멈추고 잠깐 보여 준 다음 쿠폰으로
+  useEffect(() => {
+    if (turn === null) return;
+    const timer = setTimeout(() => doneRef.current(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 1600 : 6300);
+    return () => clearTimeout(timer);
+  }, [turn]);
+
+  return (
+    <main className={styles.roulette}>
+      <h1>{turn === null ? "산타가 룰렛을 꺼냈어요!" : "두구두구두구…"}</h1>
+      <div className={styles.wheelBox}>
+        <svg className={styles.wheel} viewBox="-160 -160 320 320" role="img" aria-label="선물 룰렛" style={turn === null ? undefined : { transform: `rotate(${turn}deg)` }}>
+          {SLICES.map((s, i) => {
+            const mid = (s.from + s.to) / 2, n = s.prize.wheel.length, thin = s.to - s.from < 20, size = thin ? 12.5 : 14, light = s.prize.id === "none" || s.prize.id === "photo";
+            return (
+              <g key={i}>
+                <path d={`M0 0L${spot(s.from, R)}A${R} ${R} 0 0 1 ${spot(s.to, R)}Z`} fill={s.prize.color} stroke="#1f1b18" strokeWidth="2.6" strokeLinejoin="round" />
+                <g transform={`rotate(${mid})`} fill={light ? "#1f1b18" : "#fffaf0"} fontSize={size} textAnchor="middle">
+                  {s.prize.wheel.map((w, k) => <text key={k} y={-(thin ? 128 : 108) + (k - (n - 1) / 2) * size * 1.2 + (thin ? 16 : 5)}>{w}</text>)}
+                </g>
+              </g>
+            );
+          })}
+          <circle r={R} fill="none" stroke="#1f1b18" strokeWidth="5" />
+          <circle r="22" fill="#fffaf0" stroke="#1f1b18" strokeWidth="3" />
+          <path d="M0 -13 3.4 -4.2 12.6 -4 5.2 1.8 7.8 10.6 0 5.4 -7.8 10.6 -5.2 1.8 -12.6 -4 -3.4 -4.2Z" fill="#cfa24a" stroke="#1f1b18" strokeWidth="1.8" strokeLinejoin="round" />
+        </svg>
+        <svg className={styles.pin} viewBox="0 0 40 46" aria-hidden="true"><path d="M20 43 5 12Q4 3 20 3T35 12Z" fill="#8f3834" stroke="#1f1b18" strokeWidth="3" strokeLinejoin="round" /></svg>
+      </div>
+      <button type="button" className={styles.spin} onClick={spin} disabled={turn !== null}>돌리기</button>
+      <canvas ref={cv} className={styles.after} aria-hidden="true" />
+    </main>
+  );
+}
+
+// ── 3. 쿠폰 ──
+function Coupon({ prize, save, onUsed }: { prize: Prize; save: Save; onUsed: () => void }) {
+  const [now, setNow] = useState(clock);       // 움직이는 시계 = 캡처한 사진이 아니라는 표시
+  const [asking, setAsking] = useState(false); // "직원 확인"을 한 번 누른 상태
+  useEffect(() => { const timer = setInterval(() => setNow(clock()), 500); return () => clearInterval(timer); }, []);
+
+  if (prize.id === "none") return (
+    <main className={styles.coupon}>
+      <div className={styles.ticket}>
+        <p className={styles.small}>산타가 빈 상자를 줬어요</p>
+        <h1>꽝!</h1>
+        <p>새벽 {RESET_HOUR}시가 지나면 다시 산타를 잡을 수 있어요.</p>
+      </div>
+    </main>
+  );
+  const name = prize.id === "bite" ? MONTHS[0].bite.name : ""; // 이달의 바이츠 이름 (monthData.ts)
+  return (
+    <main className={styles.coupon}>
+      <div className={`${styles.ticket} ${save.used ? styles.usedTicket : ""}`}>
+        <p className={styles.small}>RUMEG RECORDS · 산타의 선물</p>
+        <h1>{prize.name}</h1>
+        {name && <p>{name}</p>}
+        {prize.note && <p>{prize.note}</p>}
+        <p className={styles.date}>{ymd().replaceAll("-", ".")} <b>{now}</b></p>
+        <p className={styles.small}>새벽 {RESET_HOUR}시까지만 쓸 수 있어요</p>
+        {save.used && <span className={styles.stamp}>사용 완료<br />{save.used}</span>}
+      </div>
+      {!save.used && (asking
+        ? <div className={styles.ask}><p>직원만 눌러 주세요. 사용 완료로 바꿀까요?</p><button type="button" onClick={onUsed}>네, 사용 완료</button><button type="button" onClick={() => setAsking(false)}>아니요</button></div>
+        : <><p className={styles.show}>이 화면을 직원에게 보여 주세요</p><button type="button" className={styles.staffBtn} onClick={() => setAsking(true)}>직원 확인</button></>)}
+    </main>
+  );
+}

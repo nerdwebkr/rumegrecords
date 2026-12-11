@@ -1,0 +1,107 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import shared from "./PhotoBooth.module.css";
+import styles from "./SunPhotos.module.css";
+
+// ── 루멕 사진첩 (라운지 큰 액자 누르면 열림) ──
+// 배경 = 언덕 + 해님 그림. 해님을 한 번 누를 때마다 사진 한 장(PER_CLICK)이 해님 입에서 튀어나와 화면 아무 데나 떨어짐
+// 사진 순서는 섞어서 한 바퀴 다 나오기 전엔 같은 사진이 안 겹침 (다 나오면 다시 섞음)
+// 사진은 겹치고 쌓여도 됨 (나중에 나온 게 위). 사진 누르면 크게 보기
+// 그림 만드는 법: art/album/make.js → public/images/album/ (bg·sun·01~10)
+
+// 사진 목록: 이름, 가로·세로 (art/album/sizes.json). 사진 추가하면 여기에 한 줄
+const PHOTOS: [string, number, number][] = [
+  ["01", 1000, 750], ["02", 1000, 663], ["03", 1000, 663], ["04", 750, 1000], ["05", 1000, 950],
+  ["06", 750, 1000], ["07", 750, 1000], ["08", 750, 1000], ["09", 750, 1000], ["10", 960, 720],
+];
+const PER_CLICK = 1; // 해님 한 번 누를 때 나오는 사진 수
+const MAX_ON = 60;   // 화면에 쌓아 둘 최대 장수 (넘으면 오래된 것부터 사라짐)
+
+type Shot = {
+  key: number; name: string;
+  x: number; y: number; w: number; h: number; // 떨어질 자리 (화면 px, 왼쪽 위)
+  r: number;                                  // 기울기(도)
+  dx: number; dy: number;                     // 해님 입 → 떨어질 자리 가운데까지 거리 (출발점 계산용)
+};
+
+const src = (name: string) => `/images/album/${name}.webp`;
+
+export default function SunPhotos({ onClose }: { onClose: () => void }) {
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [spit, setSpit] = useState(0);                 // 해님 움찔 애니메이션 다시 시작용 번호
+  const [zoom, setZoom] = useState<Shot | null>(null); // 크게 보는 사진
+  const sunRef = useRef<HTMLButtonElement>(null);
+  const keyRef = useRef(0);
+  const deck = useRef<typeof PHOTOS>([]); // 아직 안 나온 사진들 (섞인 순서)
+
+  // Esc 로 크게 보기 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // 해님 누르면: 사진 PER_CLICK장을 한꺼번에 뱉기
+  function spitOne() {
+    const sun = sunRef.current!.getBoundingClientRect();
+    const mx = sun.left + sun.width / 2, my = sun.top + sun.height * 0.68; // 해님 입 자리
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const size = Math.min(230, Math.max(110, vw * 0.16)); // 사진 긴 쪽 길이 (폰 110 ~ 컴퓨터 230px)
+    const out: Shot[] = [];
+    for (let i = 0; i < PER_CLICK; i++) {
+      if (!deck.current.length) deck.current = [...PHOTOS].sort(() => Math.random() - 0.5); // 다 나왔으면 다시 섞기
+      const [name, pw, ph] = deck.current.pop()!;
+      const k = size / Math.max(pw, ph), w = pw * k, h = ph * k;
+      // 아무 데나 (화면 밖으로 조금 걸쳐도 됨)
+      const x = -w * 0.2 + Math.random() * (vw - w * 0.6), y = -h * 0.1 + Math.random() * (vh - h * 0.7);
+      out.push({
+        key: ++keyRef.current, name, x, y, w, h,
+        r: (Math.random() * 2 - 1) * 24,
+        dx: mx - (x + w / 2), dy: my - (y + h / 2),
+      });
+    }
+    setShots((s) => [...s, ...out].slice(-MAX_ON));
+    setSpit((n) => n + 1); // 해님 움찔
+  }
+
+  return (
+    <div className={styles.room}>
+      {/* 배경 그림 무대 (큰 해님은 지운 배경): 화면을 꽉 채우되, 좁은 화면(폰)에선 해님이 가운데 오게 옆으로 밀림 */}
+      <div className={styles.stage}>
+        <img className={styles.bg} src={src("bg_nosun")} alt="" draggable={false} />
+      </div>
+
+      {/* 쏟아진 사진들 */}
+      <div className={styles.pile}>
+        {shots.map((s) => (
+          <button key={s.key} type="button" className={styles.shot} onClick={() => setZoom(s)} aria-label="사진 크게 보기"
+            style={{
+              left: s.x, top: s.y, width: s.w, height: s.h,
+              ["--dx" as string]: `${s.dx}px`, ["--dy" as string]: `${s.dy}px`, ["--r" as string]: `${s.r}deg`,
+            }}>
+            <img src={src(s.name)} alt="" draggable={false} />
+          </button>
+        ))}
+      </div>
+
+      {/* 해님 (사진들보다 위 → 언제든 누를 수 있고, 사진이 해님 입에서 나오는 것처럼 보임) */}
+      <div className={styles.stage} style={{ pointerEvents: "none" }}>
+        <button ref={sunRef} key={spit} type="button" className={`${styles.sun} ${spit ? styles.spit : ""}`}
+          onClick={spitOne} aria-label="해님 누르기 — 사진 한 장 나옴" title="눌러 봐">
+          <img src={src("sun")} alt="" draggable={false} />
+        </button>
+      </div>
+
+      <button type="button" className={styles.back} onClick={onClose} aria-label="라운지로 돌아가기">←</button>
+
+      {/* 크게 보기 (도감·편지와 같은 모양): 어두운 바탕 아무 데나 누르거나 ✕·Esc로 닫기 */}
+      {zoom && (
+        <div className={shared.zoomBg} onClick={() => setZoom(null)}>
+          <img className={styles.zoomImg} src={src(zoom.name)} alt="루멕 사진" onClick={(e) => e.stopPropagation()} />
+          <button type="button" className={shared.zoomClose} onClick={() => setZoom(null)} aria-label="닫기">✕</button>
+        </div>
+      )}
+    </div>
+  );
+}

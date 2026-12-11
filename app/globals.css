@@ -1,0 +1,85 @@
+/* ═══════════════════════════════════════════════
+   공용 스타일 — 랜딩 + 내부 페이지 둘 다 사용
+═══════════════════════════════════════════════ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; font-family: Georgia, serif; }
+
+/* ── 새로고침 때 라운지 가리기 (layout.tsx 가 <html data-screen="..."> 를 먼저 붙임) ──
+   화면(z-index 100) 바로 아래에 그 화면 배경을 깔아서, 화면이 뜨기 전에도 라운지가 안 보이게 */
+html[data-screen]::after {
+  content: ""; position: fixed; inset: 0; z-index: 99;
+  background: #fff url("/images/wall_bg.webp") center / cover no-repeat; /* 기본 (수채화 그림) */
+}
+html[data-screen="news"]::after {
+  background: #ebe7df; /* 루멕 신문 = 라운지와 같은 베이지색 */
+}
+html[data-screen="wall"]::after {
+  background: #ebe7df; /* 루멕 도감 = 라운지와 같은 베이지 (2026-11-10, PhotoBooth.module.css .lounge 와 같은 색) */
+}
+html[data-screen="letters"]::after {
+  content: none; /* 편지 모음 = 라운지 위에 뜨는 창이라 가리지 않음 (2026-12-02, 그 전 꽃 사진 letters_flowers.webp 로 덮음) */
+}
+html[data-screen="lp"]::after {
+  background: #c9b9ab; /* LP장 = 방 벽 색 (2026-11-29, 그 전 목록 회색 #d5d4d0) */
+}
+html[data-screen="photos"]::after {
+  content: none; /* 루멕 사진첩 = 라운지 위에 뜨는 창이라 가리지 않음 (2026-12-04, 그 전 라운지와 같은 베이지로 덮음) */
+}
+html[data-screen="santa"]::after {
+  content: none; /* 산타 게임 = 바 위에 작게 뜨는 창이라 가리지 않음 (2026-11-26) */
+}
+html[data-screen="staff"]::after {
+  content: none; /* 직원 소개 = 바 위에 뜨는 창이라 가리지 않음 (2026-12-02, 그 전 바와 같은 베이지로 덮음) */
+}
+html[data-screen="drinks"]::after {
+  background: #ebe7df; /* 술 메뉴 = 첫 화면이 라운지 배경색 (BarMenu.module.css .screenHome) */
+}
+html[data-screen="cafe"]::after {
+  background: #ebe7df; /* 카페 메뉴 = 술 메뉴와 같은 화면 (2026-12-01) */
+}
+html[data-screen="shop"]::after {
+  content: none; /* 루멕 옷 가게 = 라운지 위에 뜨는 창이라 가리지 않음 (2026-12-02, 산타 게임과 같음. 그 전 바탕색 덮개 — 라운지색 #ebe7df · 회색 #e4e4e4) */
+}
+
+/* ── 클릭 오브젝트 (내부 페이지) ── */
+.stage { position: relative; width: 100vw; height: 100vh; }
+
+.obj { position: absolute; cursor: pointer; transition: transform .15s ease; }
+.obj:hover { transform: scale(1.06); }
+.obj img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* ── 오버레이 ── */
+.overlay-bg {
+  position: fixed; inset: 0; background: rgba(40,25,10,.45); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+}
+.overlay-box {
+  background: #fffaf0; border: 1.5px solid #3a2a18; border-radius: 4px;
+  padding: 28px 32px 24px; position: relative;
+  min-width: 300px; max-width: 480px; width: 90%;
+  box-shadow: 4px 4px 0 #c9a97a;
+}
+.close-btn {
+  position: absolute; top: 8px; right: 12px; background: none; border: none;
+  font-size: 18px; cursor: pointer; color: #7a5a3a;
+}
+.overlay-text { text-align: center; line-height: 1.9; font-size: 15px; color: #3a2a18; }
+.overlay-text strong { font-size: 17px; display: block; margin-bottom: 6px; }
+
+/* ── 방명록 ── */
+.gb-list { max-height: 260px; overflow-y: auto; margin: 14px 0; text-align: left; }
+.gb-item { border-bottom: 1px dashed #c9a97a; padding: 8px 2px; font-size: 14px; color: #3a2a18; line-height: 1.6; }
+.gb-item b { color: #b5501f; margin-right: 6px; }
+.gb-item small { color: #9a8a70; font-size: 11px; margin-left: 6px; }
+.gb-del { float: right; background: none; border: none; color: #c9a97a; cursor: pointer; font-size: 14px; }
+.gb-del:hover { color: #b5501f; }
+.gb-empty { color: #9a8a70; font-size: 13px; text-align: center; padding: 20px 0; }
+.gb-form { display: flex; flex-direction: column; gap: 8px; }
+.gb-form input, .gb-form textarea {
+  width: 100%; border: 1px solid #c9a97a; border-radius: 3px; background: #fff;
+  padding: 8px 10px; font-size: 14px; font-family: inherit; outline: none;
+}
+.gb-form textarea { resize: none; height: 64px; }
+.gb-form input:focus, .gb-form textarea:focus { border-color: #3a2a18; }
+.gb-btn { align-self: flex-end; padding: 7px 18px; background: #3a2a18; color: #fff4e0; border: none; border-radius: 3px; font-size: 14px; cursor: pointer; }
+.gb-btn:hover { opacity: .85; }

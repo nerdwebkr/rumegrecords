@@ -1,0 +1,74 @@
+/* ── 지뢰 찾기 (MinesWin.tsx, 2026-12-04 사장님) ── 창 모양 = win95.module.css
+   바탕화면 창 안(.inScreenGame = 크기 기준 칸)에서 뜸 → 칸 크기를 그 칸 너비·높이(cqw·cqh)에 맞춤 */
+.win { position: relative; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none; }
+.sep { margin: 3px 2px; border: none; border-top: 1px solid #808080; border-bottom: 1px solid #fff; }
+.check { display: inline-block; width: 16px; margin-left: -14px; font-style: normal; }
+.dim { color: #555; }
+[role="menuitemradio"]:hover .dim, [role="menuitemradio"]:focus-visible .dim { color: #ddd; } /* 남색 칸 위에선 밝게 */
+
+/* 위 칸: 남은 지뢰 · 깃발 · 새 게임 · 시간 */
+.top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding: 5px 6px; }
+.count { display: flex; align-items: center; gap: 3px; min-width: 56px; height: 23px; padding: 0 6px; background: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+.countIcon { width: 14px; height: 14px; flex: none; }
+.face { min-width: 64px; padding: 0 8px; font-weight: 700; }
+.flagBtn { min-width: 0; padding: 0 8px; display: flex; align-items: center; gap: 3px; }
+/* 깃발 단추 켜짐 = 눌린 모양 + 잔잔한 체크무늬 */
+.flagOn, .flagOn:active { box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; background: repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px; }
+
+/* 판: 칸 크기 --s = 12~24px, 창이 바탕화면 칸보다 커지면 판만 밀어서 봄 */
+.field {
+  flex: 0 1 auto; min-height: 0; margin-top: 4px; padding: 3px; overflow: auto; overscroll-behavior: contain;
+  max-width: calc(100cqw - 22px); max-height: calc(100cqh - 132px);
+}
+.grid {
+  --s: clamp(12px, min(calc((100cqw - 40px) / var(--c)), calc((100cqh - 140px) / var(--r))), 24px);
+  display: grid; grid-template-columns: repeat(var(--c), var(--s)); grid-auto-rows: var(--s); width: max-content; margin: 0 auto; /* 판이 위 칸보다 좁으면 가운데 */
+}
+@media (max-width: 600px) { .grid { --s: clamp(17px, min(calc((100cqw - 40px) / var(--c)), calc((100cqh - 140px) / var(--r))), 24px); } } /* 폰: 손가락으로 누르기 좋게 최소 17px */
+/* 닫힌 칸 = 볼록, 연 칸 = 납작한 회색 + 얇은 선 */
+.cell {
+  display: grid; place-items: center; width: var(--s); height: var(--s); padding: 0; border: none; background: #c0c0c0; cursor: pointer;
+  box-shadow: inset -1px -1px #808080, inset 1px 1px #fff, inset -2px -2px #a0a0a0;
+  font: 700 calc(var(--s) * .62)/1 "Microsoft Sans Serif", Tahoma, sans-serif; color: #000; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.open { box-shadow: inset 1px 1px #808080; cursor: default; }
+.boom { background: #ff3b30; }
+.wrong { background: #ffd0cc; }
+.cellIcon { width: 70%; height: 70%; }
+/* 숫자 색 (1 파랑 · 2 초록 · 3 빨강 · 4 남색 · 5 밤색 · 6 청록 · 7 검정 · 8 회색) */
+.cell[data-n="1"] { color: #0000ff; }
+.cell[data-n="2"] { color: #007b00; }
+.cell[data-n="3"] { color: #ff0000; }
+.cell[data-n="4"] { color: #00007b; }
+.cell[data-n="5"] { color: #7b0000; }
+.cell[data-n="6"] { color: #007b7b; }
+.cell[data-n="7"] { color: #000; }
+.cell[data-n="8"] { color: #7b7b7b; }
+
+/* ── 기록 창 · 순위 창 (2026-12-04 사장님 "닷지게임처럼 기록 경쟁") = 지뢰 찾기 창 위에 뜨는 작은 95 창 ── */
+.dlgBg { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 8px; background: rgba(0, 0, 0, .15); }
+.dlg { width: min(300px, 100%); max-height: 100%; }
+.dlgBody { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px 8px; user-select: text; -webkit-user-select: text; }
+.rScore { margin: 0; text-align: center; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rDone { margin: 0; text-align: center; color: #000080; font-weight: 700; }
+.rMsg { margin: 0; text-align: center; color: #c00000; }
+.rHead { margin: 2px 0 0; font-weight: 700; }
+.rEmpty { margin: 0; padding: 8px 0; text-align: center; color: #555; }
+.rForm { display: flex; gap: 6px; }
+.rForm input { flex: 1; min-width: 0; height: 23px; padding: 0 5px; border: none; background: #fff; font: inherit; font-size: 16px; color: #000; } /* 16px = 아이폰 자동 확대 방지 */
+.rForm input:focus { outline: none; }
+.rForm button { min-width: 0; padding: 0 8px; }
+/* 순위표: 흰 오목 칸 안 줄들 (등수 · 닉네임 · 기록), 내 줄 = 남색 */
+.rank { list-style: none; margin: 0; padding: 2px; background: #fff; max-height: 220px; overflow-y: auto; }
+.rank li { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; }
+.rank b { flex: none; width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.rank span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; }
+.rank .rankMe { background: #000080; color: #fff; }
+.rank .rankGap { margin-top: 6px; border-top: 1px dashed #808080; }
+.rank .rankGap b { width: auto; min-width: 20px; }
+.dlgBtns { display: flex; justify-content: center; gap: 8px; margin-top: 2px; }
+/* 순위 창 단계 고르기 = 단추 셋, 고른 것 = 눌린 모양 */
+.tabs { display: flex; gap: 4px; }
+.tab { flex: 1; min-width: 0; }
+.tabOn, .tabOn:active { box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; background: repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px; font-weight: 700; }

@@ -1,0 +1,72 @@
+/* ── 위스키 취향 질문지 (WhiskyQuiz.tsx) ── 술 메뉴 첫 화면(Ruumeg)과 같은 라운지 배경 + 흰 카드 */
+.wrap {
+  position: absolute; inset: 0; z-index: 3; overflow-y: auto;
+  background: #ebe7df; display: flex; align-items: flex-start; justify-content: center; padding: 72px 20px 48px;
+}
+.close { position: fixed; top: 20px; right: 24px; border: none; background: none; font-size: 22px; color: #3a352e; cursor: pointer; }
+.card {
+  width: min(560px, 100%); background: #fff; border: 1px solid #ddd7cc;
+  padding: 36px 36px 30px; display: flex; flex-direction: column; align-items: stretch;
+}
+.kicker { font-size: 13px; color: #8a8378; }
+.title { font-family: var(--f-outfit), sans-serif; font-size: 34px; font-weight: 600; letter-spacing: -.01em; color: #1c1a17; margin-top: 4px; }
+/* 결과 맨 아래 기사 박스 두 개 = 술 메뉴 첫 화면 기사 박스와 같은 모양 (BarMenu.module.css .ad, 2026-12-01) */
+.moreHead { margin-top: 20px; font-size: 14px; font-weight: 600; color: #1c1a17; } /* "추가 컨텐츠" = 검정 · 15px (2026-12-01 사장님, 그 전 회색 13 → 16px), "다시 하기"와 간격 좁게(폰에서 아래 박스가 잘려서, 그 전 30px) */
+.more { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.more button { display: flex; flex-direction: column; gap: 8px; padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.moreImg { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: #ddd7cc; }
+.moreImg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moreTitle { font-size: 14.5px; line-height: 1.45; color: #1c1a17; word-break: keep-all; }
+.more button:hover .moreTitle, .more button:focus-visible .moreTitle { text-decoration: underline; }
+
+/* 질문 */
+.progress { margin-top: 22px; height: 4px; background: #eee9e0; }
+.progress span { display: block; height: 100%; background: #1c1a17; transition: width .25s ease; }
+.count { margin-top: 18px; font-size: 13px; color: #8a8378; font-family: var(--f-outfit), sans-serif; }
+.q { margin-top: 6px; font-size: 21px; font-weight: 700; color: #1c1a17; word-break: keep-all; line-height: 1.4; }
+.answers { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.answers button {
+  padding: 16px 18px; border: 1.5px solid #1c1a17; background: #fff; text-align: left;
+  font: inherit; font-size: 15.5px; color: #1c1a17; cursor: pointer; transition: background .15s ease, color .15s ease;
+}
+.answers button:hover, .answers button:focus-visible { background: #1c1a17; color: #fff; outline: none; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; } /* 첫 질문 = 술 종류 네 개 (2칸 × 2줄) */
+.kinds button { text-align: center; font-size: 17px; font-weight: 700; padding: 20px 12px; }
+.prev { margin-top: 18px; align-self: flex-start; border: none; background: none; font: inherit; font-size: 13.5px; color: #7a7368; cursor: pointer; padding: 4px 0; }
+.prev:hover { color: #1c1a17; }
+.again { align-self: flex-end; margin-top: 10px; } /* 결과의 "다시 하기" = 오른쪽 (2026-12-01 사장님) */
+
+/* 결과 */
+.recoHead { margin-top: 22px; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #1c1a17; }
+.recos { list-style: none; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.recos button {
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  border: 1.5px solid #1c1a17; background: #fff; text-align: left; font: inherit; color: #1c1a17; cursor: pointer;
+}
+.recos button:hover, .recos button:focus-visible { background: #f6f3ed; outline: none; }
+.rank { font-family: var(--f-outfit), sans-serif; font-size: 24px; font-weight: 700; width: 22px; flex: none; }
+.recoText { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.recoText strong { font-size: 16px; }
+.recoText span { font-size: 12.5px; color: #8a8378; }
+.recoGo { font-size: 18px; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 60px 14px 36px; }
+  .card { padding: 26px 20px 22px; }
+  .q { font-size: 19px; }
+  .title { font-size: min(34px, calc((100vw - 68px) / 15.2)); white-space: nowrap; } /* 폰: 제목 한 줄로 (2026-12-01 사장님 "줄 넘어가지 않게") */
+  .moreTitle { font-size: 13px; }
+  /* 결과를 폰 한 화면에 (2026-12-01 사장님 "스크롤 안 해도 한 화면에" → "너무 줄어들었어, 조금 늘려도 돼"): 위아래 간격·추천 칸을 조금 줄임 */
+  .wrap:has(.recos) { padding-top: 60px; padding-bottom: 14px; }
+  .card:has(.recos) { padding: 24px 20px 22px; }
+  .recoHead { margin-top: 20px; }
+  .recos { margin-top: 10px; gap: 8px; }
+  .recos button { padding: 13px 14px; }
+  .rank { font-size: 21px; }
+  .recoText strong { font-size: 15px; }
+  .recoText span { font-size: 12px; }
+  .again { margin-top: 10px; }
+  .moreHead { margin-top: 16px; }
+  .more { margin-top: 10px; gap: 12px; }
+  .more button { gap: 8px; }
+}

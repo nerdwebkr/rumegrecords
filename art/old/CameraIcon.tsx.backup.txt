@@ -1,0 +1,92 @@
+import styles from "./PhotoBooth.module.css";
+
+// ── 사진 벽 '사진 찍기' 버튼 그림: 검정 즉석카메라 (비스듬한 3/4 각도) ──
+// 정면 대칭이면 얼굴처럼 보여 귀여워서, 제품 사진처럼 윗면·앞면·옆면이 보이게 그림
+// 빛은 왼쪽 위에서: 윗면 밝게, 앞면 중간, 옆면 어둡게. 무광 검정 + 가는 선
+// 둘레 밝은 빛 번짐은 CSS .cameraBtn 의 drop-shadow. 마우스 올리면 플래시 창이 하얗게 켜짐 (.flashLit)
+const LINE = "#0b0a09";
+const COLOR = {
+  top: "#4b4643",      // 윗면 (빛 받는 면)
+  frontTop: "#36322f", // 앞면 위쪽
+  frontBot: "#211e1c", // 앞면 아래쪽
+  side: "#181615",     // 오른쪽 옆면 (그늘)
+  lower: "#171514",    // 앞면 아래 칸
+  edge: "#6e6661",     // 모서리 반사광
+  silver: "#bdb7ae",   // 렌즈 테
+  barrel: "#121010",   // 렌즈 경통
+  flash: "#e9e2d0",    // 플래시 창
+  button: "#9b3a24",   // 셔터 (차분한 빨강)
+};
+
+// 면 모양 (앞면 A-B-C-D, 옆면 B-E-G-C, 윗면 A-H-E-B)
+const FRONT = "M60 112 L282 106 L284 264 L62 273 Z";
+const SIDE = "M282 106 L322 96 L324 250 L284 264 Z";
+const TOP = "M60 112 L100 102 L322 96 L282 106 Z";
+const FLASH = "M80 128 L130 126.5 L131 152.5 L81 154 Z";
+
+export default function CameraIcon() {
+  return (
+    <svg viewBox="46 86 290 200" aria-hidden="true" className={styles.cameraSvg}>
+      <defs>
+        <linearGradient id="camFront" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={COLOR.frontTop} />
+          <stop offset="1" stopColor={COLOR.frontBot} />
+        </linearGradient>
+        <linearGradient id="camSide" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#201d1b" />
+          <stop offset="1" stopColor={COLOR.side} />
+        </linearGradient>
+        <radialGradient id="camGlass" cx=".35" cy=".32" r=".8">
+          <stop offset="0" stopColor="#56657a" />
+          <stop offset=".5" stopColor="#1b2230" />
+          <stop offset="1" stopColor="#07090c" />
+        </radialGradient>
+        <clipPath id="camFrontClip"><path d={FRONT} /></clipPath>
+        <clipPath id="camFlashClip"><path d={FLASH} /></clipPath>
+      </defs>
+
+      {/* 몸통 세 면 */}
+      <path d={TOP} fill={COLOR.top} stroke={LINE} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={SIDE} fill="url(#camSide)" stroke={LINE} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d={FRONT} fill="url(#camFront)" />
+      {/* 앞면 아래 칸 (필름 나오는 부분) */}
+      <path d="M50 238 L300 230.5 L300 300 L50 300 Z" fill={COLOR.lower} clipPath="url(#camFrontClip)" />
+      <path d={FRONT} fill="none" stroke={LINE} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M61 238 L283 231.5" stroke={COLOR.edge} strokeWidth="1.2" />
+      {/* 모서리 반사광: 윗면-앞면 경계, 앞면-옆면 경계 */}
+      <path d="M63 114 L280 108" stroke={COLOR.edge} strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M282.5 110 L284 260" stroke="#3e3936" strokeWidth="1.5" strokeLinecap="round" />
+
+      {/* 플래시 창 (호버 때 하얗게 켜짐) */}
+      <path d={FLASH} fill={COLOR.flash} stroke={LINE} strokeWidth="2.5" />
+      <path className={styles.flashLit} d={FLASH} fill="#fff" stroke={LINE} strokeWidth="2.5" />
+      <g clipPath="url(#camFlashClip)" stroke="#b5ab95" strokeWidth="1">
+        <path d="M80 135 L132 133.5 M80 141 L132 139.5 M80 147 L132 145.5" />
+      </g>
+
+      {/* 뷰파인더 */}
+      <path d="M234 119 L270 118 L271 142 L235 143 Z" fill="#100e0d" stroke={LINE} strokeWidth="2.5" />
+      <path d="M239 123 L266 122.2 L266.5 138 L239.5 138.8 Z" fill="url(#camGlass)" />
+
+      {/* 렌즈: 앞으로 튀어나온 원통 (오른쪽으로 옆면이 보임) → 은색 테 → 경통 → 유리 */}
+      <ellipse cx="181" cy="181" rx="42" ry="47" fill={COLOR.barrel} stroke={LINE} strokeWidth="2.5" transform="rotate(-1.5 181 181)" />
+      <path d="M176 134 L181 134 M176 228 L181 228" stroke={LINE} strokeWidth="2.5" />
+      <ellipse cx="176" cy="181" rx="42" ry="47" fill={COLOR.silver} stroke={LINE} strokeWidth="2.5" transform="rotate(-1.5 176 181)" />
+      <ellipse cx="176" cy="181" rx="36" ry="40.5" fill="none" stroke="#958e84" strokeWidth="1" transform="rotate(-1.5 176 181)" />
+      <ellipse cx="176" cy="181" rx="32" ry="36" fill={COLOR.barrel} stroke={LINE} strokeWidth="2" transform="rotate(-1.5 176 181)" />
+      <ellipse cx="175" cy="181" rx="23" ry="26" fill="url(#camGlass)" transform="rotate(-1.5 175 181)" />
+      <ellipse cx="166" cy="170" rx="6" ry="3.2" fill="#fff" opacity=".4" transform="rotate(-40 166 170)" />
+
+      {/* 셔터 버튼 */}
+      <ellipse cx="96" cy="210" rx="9" ry="10" fill={COLOR.button} stroke={LINE} strokeWidth="2.5" />
+      <ellipse cx="94" cy="207" rx="3" ry="2" fill="#fff" opacity=".25" />
+
+      {/* 옆면 작은 버튼 */}
+      <ellipse cx="304" cy="172" rx="3" ry="6" fill="#100e0d" stroke="#2c2826" strokeWidth="1" />
+
+      {/* 필름 나오는 구멍 */}
+      <path d="M100 256 L248 252 L248 258 L100 262 Z" fill="#050404" />
+      <path d="M101 266 L247 262" stroke={COLOR.edge} strokeWidth="1" opacity=".7" />
+    </svg>
+  );
+}

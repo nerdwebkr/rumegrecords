@@ -1,0 +1,97 @@
+/* ── 산타에게 꽃을 (SantaGame.tsx) ── 바 화면 위에 작게 뜨는 창 (뒤에 바가 보임)
+   2026-11-26 사장님 "고전 게임처럼 레트로하게": 검은 화면 + 크림색 굵은 테두리 + 픽셀 글꼴(갈무리) + 옅은 주사선. 글자 크기는 갈무리11 에 맞게 11의 배수 가까이 */
+.screen { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(0, 0, 0, .5); color: #f3ead8; word-break: keep-all; }
+.win {
+  position: relative; width: min(500px, 100%); height: min(780px, 100%); overflow: hidden auto;
+  background: #0e0c0b; border: 4px solid #f3ead8; outline: 4px solid #0e0c0b; box-shadow: 10px 10px 0 rgba(0, 0, 0, .45);
+}
+.win::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px); } /* 옛날 화면 주사선 */
+.back { position: absolute; top: 6px; left: 6px; z-index: 6; color: #f3ead8; } /* ← · 홈 자리와 색 (모양은 NavButtons.module.css) */
+.screen h1 { font-size: 22px; line-height: 1.3; font-weight: 700; }
+.screen p { font-size: 16.5px; line-height: 1.6; }
+.screen button { font: inherit; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* 1. 캐릭터 생성 */
+.make { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 58px 20px 22px; text-align: center; }
+.screen .p1 { font-size: 11px; letter-spacing: 3px; color: #e8b64c; }
+.frame { position: relative; width: 160px; height: 160px; flex: none; border: 4px solid #f3ead8; background: #2a241f; box-shadow: 6px 6px 0 #5a5046; }
+.frame canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.frame video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } /* 진짜 카메라 화면은 숨김 (픽셀 그림만 보임) */
+.q { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 66px; color: #e8b64c; animation: blink 1.2s steps(1) infinite; }
+.screen .say { color: #e8b64c; animation: blink 1.2s steps(1) infinite; }
+.sheet { width: min(280px, 100%); margin: 0; padding: 8px 14px; border: 2px dashed #5a5046; font-size: 16.5px; line-height: 1.7; }
+.sheet div { display: flex; justify-content: space-between; gap: 12px; }
+.sheet dt { color: #a89c8a; }
+.sheet dd { margin: 0; }
+.make button { padding: 7px 18px; border: 3px solid #f3ead8; background: #0e0c0b; color: #f3ead8; font-size: 16.5px; box-shadow: 4px 4px 0 #5a5046; cursor: pointer; }
+.make .go { background: #e8b64c; border-color: #e8b64c; color: #0e0c0b; }
+.make button:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #5a5046; }
+.make .go:disabled { opacity: .4; cursor: default; }
+.row { display: flex; gap: 12px; }
+.screen .err { color: #e57a6e; font-size: 16.5px; }
+.screen .small { font-size: 11px; color: #8a7f70; }
+
+/* 2. 미로: 위 = 모은 꽃 · 출구, 가운데 = 미로(점이 보이게 늘림), 아래 = 하는 법 */
+.maze { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 52px 10px 8px; user-select: none; -webkit-user-select: none; }
+.hud { display: flex; justify-content: space-between; align-items: baseline; padding: 0 8px 6px; font-size: 16.5px; }
+.hud b { font-size: 22px; color: #e8b64c; font-weight: 700; }
+.hud em { font-style: normal; color: #e57a6e; }
+.hud .off { color: #8a7f70; }
+.hud .on { color: #fff0b8; animation: blink .8s steps(1) infinite; }
+.field { flex: 1; min-height: 0; touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+.field canvas, .give canvas { display: block; width: 100%; height: 100%; }
+.screen .how { min-height: 1.6em; text-align: center; font-size: 16.5px; color: #a89c8a; animation: blink 1.2s steps(1) infinite; }
+
+/* 3. 꽃다발 건네기 */
+.give { position: absolute; inset: 0; padding: 40px 10px 10px; }
+
+/* 4. 선물 상자 → 기프티콘 */
+.gift { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 58px 20px 24px; }
+.con { position: relative; z-index: 1; width: min(310px, 100%); border: 2.5px solid #1f1b18; border-radius: 16px; overflow: hidden; background: #fffaf0; box-shadow: 0 10px 30px rgba(60, 45, 25, .16); }
+.photo { display: block; width: 100%; aspect-ratio: 16 / 11; object-fit: cover; border-bottom: 2.5px solid #1f1b18; }
+.info { position: relative; padding: 15px 18px 14px; }
+.logo { position: absolute; right: 14px; top: 13px; width: 74px; height: auto; }
+.screen .kind { font-size: 13.5px; line-height: 1.3; font-weight: 700; color: #b9554c; }
+.screen .con h1 { margin: 3px 0 2px; font-size: 27px; }
+.screen .one { font-size: 13.5px; line-height: 1.4; color: #6b655c; }
+.rows { position: relative; margin: 0; padding: 13px 18px 15px; border-top: 2px dashed #b8ab94; font-size: 13.5px; }
+.rows::before, .rows::after { content: ""; position: absolute; top: -11px; width: 18px; height: 18px; border: 2.5px solid #1f1b18; border-radius: 50%; background: #ebe7df; } /* 양옆 뜯는 자리 */
+.rows::before { left: -13px; }
+.rows::after { right: -13px; }
+.rows div { display: flex; justify-content: space-between; gap: 12px; padding: 2.5px 0; }
+.rows dt { color: #8a8378; }
+.rows dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.rows .clock { font-size: 16px; font-weight: 700; color: #b9554c; }
+.usedCon > :not(.stamp) { opacity: .38; }
+.stamp { position: absolute; left: 50%; top: 34%; padding: 10px 20px; border: 3.5px solid #8f3834; border-radius: 10px; color: #8f3834; font-size: 22px; line-height: 1.3; text-align: center; white-space: nowrap; transform: translate(-50%, -50%) rotate(-11deg); background: rgba(255, 250, 240, .85); }
+.foot { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 84px; text-align: center; color: #5c564d; }
+.staffBtn, .ask button { padding: 9px 26px; border: 2px solid #1f1b18; border-radius: 999px; background: #ebe7df; color: #1f1b18; font-size: 15px !important; cursor: pointer; }
+.ask { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.ask p { width: 100%; }
+.ask button:first-of-type { background: #1f1b18; color: #fffaf0; }
+/* 방금 받았을 때: 뒤의 꽃다발 장면이 옅어지면서, 쿠폰이 산타의 상자에서 천천히 올라옴 */
+.opening { animation: veil 1.2s .5s both; }
+.opening .con { animation: rise 1.5s cubic-bezier(.3, .75, .25, 1) both; }
+.opening .foot { animation: come .6s 1.6s both; }
+@keyframes veil { from { background: rgba(14, 12, 11, 0); } to { background: rgba(14, 12, 11, .9); } }
+@keyframes rise { from { transform: translate(var(--fx), var(--fy)) scale(.05); opacity: 0; } 20% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes come { from { opacity: 0; } }
+@keyframes gone { to { opacity: 0; } }
+
+/* 어두운 창 안의 쿠폰 */
+.rows::before, .rows::after { background: #0e0c0b; }
+.foot { color: #cfc5b4; }
+.ask button:first-of-type { background: #e8b64c; border-color: #e8b64c; color: #0e0c0b; }
+
+/* 시험용 버튼 (개발 서버에서만) */
+.test { position: fixed; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; font-size: 12px; color: #8a8378; }
+.test button { padding: 5px 12px; border: 1.5px dashed #8a8378; border-radius: 8px; background: #f6f3ed; color: #3a352e; font-size: 12.5px !important; cursor: pointer; }
+
+@media (max-width: 700px) {
+  .frame { width: 144px; height: 144px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q, .say, .how, .hud .on { animation: none; }
+  .opening .con { animation: come .4s both; }
+}

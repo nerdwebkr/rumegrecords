@@ -1,0 +1,375 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { goOut, push, travel, usePop } from "@/lib/nav";
+import shared from "./PhotoBooth.module.css";
+import styles from "./PhotoFolders.module.css";
+
+// ── 루멕 사진첩 = 컴퓨터 바탕화면 (라운지 큰 액자 누르면 열림, 2026-11-10) ──
+// 사장님 아이디어: 바탕화면처럼 노란 폴더들이 있고, 폴더 누르면 탐색기 창처럼 사진 썸네일 + 파일 이름(1.jpg …)
+// 사진 누르면 크게 보기 (← → 로 같은 폴더 안 다음 사진)
+// 사진 파일 = public/images/photos/폴더번호/1.webp … (만드는 법 art/photos/make.js, 폴더 나누기는 Claude가 임의로)
+// 그 전: 해님 → 액자 벽 → 사진 콜라주(components 에서 뺌, art/album/PhotoCollage*.backup.txt)
+// 지금(2026-12-04 사장님 "사진 액자 누르면 비동기 창으로, 이 사진 위에 폴더"): 라운지 위에 뜨는 창(뒤 라운지 살짝 어둡게)
+//   창 바탕 = 사장님이 준 파란 하늘·초록 언덕 바탕화면 사진(public/images/photos/desktop_bg.webp, 원본 art/photos/src) + 그 위에 폴더
+//   닫기 = 창 ✕ · 바깥 · Esc. 그 전(2026-11-10 ~ 12-04) = 베이지 전체 화면 + 왼쪽 위 홈·← (art/photos/PhotoFolders.fullscreen.*.backup.txt)
+const BG = "/images/photos/desktop_bg.webp?v=1";
+// 열 때 먼저 부팅 화면(까만 화면 + 가운데 RUMEG + 파란 칸 셋이 흐르는 막대)을 BOOT_MS 동안 보여 주고 바탕화면 (2026-12-04 사장님 "로딩 화면 막대바 1~2초")
+//   = 옛 윈도우 XP 부팅 화면 모양 (2026-12-04 사장님 "Windows 대신 Rumeg, Microsoft 대신 records, 나머지 로고나 XP는 그대로")
+//   네 색 깃발은 Claude 가 SVG 로 그림. ⚠ 깃발·xp 모양 = 마이크로소프트 상표를 닮음 (CLAUDE.md 공개 전 확인)
+const BOOT_MS = 2500; // 2026-12-04 사장님 "너무 짧다 2.5초로" (그 전 1.6초)
+// 부팅 다음 = 로그인 화면 (옛 XP 시작 화면 모양, 2026-12-04 사장님 "배경화면 뜨기 전에 이 창, 계정 이름 Rumegrecords, 누르면 배경화면으로")
+//   계정 그림 = 루멕 로고 (Claude 가 고름)
+const USER = "Rumegrecords";
+const USER_PIC = "/images/logo.webp?v=1";
+
+// 네 색 깃발 (빨강·초록 / 파랑·노랑, 바람에 펄럭이는 모양) — 부팅 화면 큰 로고 + 작업표시줄 start 단추에 같이 씀
+//   네모 칸 네 개를 물결 모양(wave)으로 휘게 해서 그림: u = 가로 0~1, v = 세로 0~1 → 그림 위 자리
+function wave(u: number, v: number) {
+  const x = 16 + 90 * u - 14 * v + 3 * Math.sin(Math.PI * v);       // 아래로 갈수록 왼쪽으로 (비스듬히)
+  const y = 14 + 74 * v - 12 * u - 6 * Math.sin(2 * Math.PI * u);   // 오른쪽이 조금 높고 위아래로 출렁
+  return `${x.toFixed(1)} ${y.toFixed(1)}`;
+}
+// 칸 하나 = 네 변을 8번씩 쪼개 따라 그린 선
+function pane(u0: number, u1: number, v0: number, v1: number) {
+  const pts: string[] = [];
+  for (let i = 0; i <= 8; i++) pts.push(wave(u0 + (u1 - u0) * i / 8, v0));
+  for (let i = 1; i <= 8; i++) pts.push(wave(u1, v0 + (v1 - v0) * i / 8));
+  for (let i = 1; i <= 8; i++) pts.push(wave(u1 - (u1 - u0) * i / 8, v1));
+  for (let i = 1; i < 8; i++) pts.push(wave(u0, v1 - (v1 - v0) * i / 8));
+  return "M" + pts.join("L") + "Z";
+}
+// 칸 색 [위 밝은 색, 아래 진한 색] (윤기 나게 위→아래로 진해짐)
+const PANES: [string, string, string][] = [
+  [pane(0, .47, 0, .46), "#ff8a4c", "#e2421b"],   // 빨강 (왼쪽 위)
+  [pane(.53, 1, 0, .46), "#a6dc4a", "#5ea51b"],   // 초록 (오른쪽 위)
+  [pane(0, .47, .54, 1), "#5fb4ff", "#1f6fd6"],   // 파랑 (왼쪽 아래)
+  [pane(.53, 1, .54, 1), "#ffd65a", "#f0a300"],   // 노랑 (오른쪽 아래)
+];
+function Flag({ className, id }: { className: string; id: string }) {
+  return (
+    <svg viewBox="0 0 110 92" className={className} aria-hidden="true">
+      <defs>
+        {PANES.map(([, a, b], i) => (
+          <linearGradient key={i} id={`${id}${i}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} />
+          </linearGradient>
+        ))}
+      </defs>
+      {PANES.map(([d], i) => <path key={i} d={d} fill={`url(#${id}${i})`} />)}
+    </svg>
+  );
+}
+
+// 폴더 목록: 이름 · 사진 폴더 번호 · 사진마다 [가로, 세로] (art/photos/make.js 출력값)
+const FOLDERS: { name: string; dir: string; photos: [number, number][] }[] = [
+  { name: "visitors", dir: "2", // 2026-12-04 사장님 (그 전 "손님들"), 같은 날 "visitors 를 맨 위로" — 순서 = 바탕화면 위에서부터
+    photos: [[1000, 750], [750, 1000], [750, 1000]] },
+  { name: "film", dir: "1", // 2026-12-04 사장님 (그 전 "#필름(1)_루멕 [98.6.4]")
+    photos: [[1000, 663], [1000, 663]] },
+  { name: "루멕 식구들", dir: "3", photos: [[1000, 950], [750, 1000]] },
+  { name: "뻐꾸기", dir: "4", // 2026-12-04 사장님 (그 전 "이상한 사진")
+    photos: [[750, 1000], [750, 1000], [960, 720]] },
+];
+
+const src = (dir: string, i: number) => `/images/photos/${dir}/${i + 1}.webp`;
+
+// 로고 = 깃발 + 작은 records + 큰 Rumeg + 주황 xp (부팅 화면 · 로그인 화면에 같이, 크기는 감싼 칸 글자 크기 따라감)
+function Mark({ id }: { id: string }) {
+  return (
+    <div className={styles.bootMark}>
+      <Flag className={styles.bootFlag} id={id} />
+      <p className={styles.bootSmall}>records</p>
+      <p className={styles.bootName}>Rumeg<sup>xp</sup></p>
+    </div>
+  );
+}
+
+// 바탕화면 폴더 아이콘 = 옛 윈도우 XP 노란 폴더 모양 (2026-12-04 사장님 "XP 탐색기 사진 속 폴더 아이콘으로", Claude 가 SVG 로 그림)
+//   뒤 판(진한 금색, 왼쪽 위 탭) + 앞 판(위가 오른쪽으로 살짝 밀린 비스듬한 판, 크림색 → 금색) + 앞 판 윗선 흰 빛
+//   그 전(2026-11-10 ~ 12-04) = 납작한 노란 폴더 + 흰 종이
+function FolderIcon({ className = styles.icon }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 40" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="pfBack" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f6dc86" /><stop offset="1" stopColor="#d6a632" />
+        </linearGradient>
+        <linearGradient id="pfFront" x1="0" y1="0" x2=".25" y2="1">
+          <stop offset="0" stopColor="#fff8d2" /><stop offset=".45" stopColor="#f8e08a" /><stop offset="1" stopColor="#e3b744" />
+        </linearGradient>
+      </defs>
+      <path d="M3.5 6.5Q3.5 4.5 5.5 4.5H16L19 7.5H40.5Q42.5 7.5 42.5 9.5V35Q42.5 37 40.5 37H5.5Q3.5 37 3.5 35Z"
+        fill="url(#pfBack)" stroke="#b08423" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M9 13.5H44.5Q46.3 13.5 46 15.2L41.8 35.8Q41.5 37.5 39.7 37.5H4.8Q3 37.5 3.3 35.8L7 15.2Q7.3 13.5 9 13.5Z"
+        fill="url(#pfFront)" stroke="#b5892a" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M9.2 14.6H44.4" stroke="#fff" strokeOpacity=".8" strokeWidth="1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// ── 폴더 창(옛 XP 탐색기)에 쓰는 작은 그림들 (Claude 가 SVG 로 그림) ──
+// 초록 동그라미 화살표 (Back = 왼쪽, Forward = 오른쪽)
+function ArrowIcon({ right = false }: { right?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={styles.tbIcon} aria-hidden="true">
+      <defs>
+        <radialGradient id="pfGreen" cx=".35" cy=".3" r=".8">
+          <stop offset="0" stopColor="#b6f09a" /><stop offset=".55" stopColor="#4cb33a" /><stop offset="1" stopColor="#24801b" />
+        </radialGradient>
+      </defs>
+      <circle cx="12" cy="12" r="11" fill="url(#pfGreen)" stroke="#1d6e16" strokeWidth=".8" />
+      <path d={right ? "M7 12h9M12.5 7.5 17 12l-4.5 4.5" : "M17 12H8M11.5 7.5 7 12l4.5 4.5"} fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+// 둥근 지구 (Publish to the Web · My Network Places)
+function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className={styles.taskIcon} aria-hidden="true">
+      <circle cx="8" cy="8" r="7" fill="#3a8be0" stroke="#1f5fae" strokeWidth=".6" />
+      <path d="M4 4.5c1.5-.5 2.5.5 2 1.8-.4 1-1.8.8-1.8 2.2 0 1 1.2 1.3 1 2.8M9.5 2.3c-.3 1.2.8 1.6 1.8 1.4 1.2-.2 1.7 1.3 1 2.3-.7 1-2.2.4-2.6 1.6-.3 1 .8 2 .1 3.2" fill="none" stroke="#5fc248" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+// 모니터 (My Computer)
+function ComputerIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className={styles.taskIcon} aria-hidden="true">
+      <rect x="2" y="1.5" width="12" height="9" rx="1" fill="#d8dde6" stroke="#6b7588" strokeWidth=".7" />
+      <rect x="3.3" y="2.8" width="9.4" height="6.4" fill="#3a8be0" />
+      <path d="M5 13.5h6l-.8-2.4H5.8z" fill="#b9c0cc" stroke="#6b7588" strokeWidth=".6" />
+    </svg>
+  );
+}
+// 왼쪽 칸 제목 줄 오른쪽 둥근 단추 (^^ = 펼쳐짐, 아래로 = 접힘)
+function Chevron({ down = false }: { down?: boolean }) {
+  return (
+    <svg viewBox="0 0 18 18" className={styles.chev} aria-hidden="true">
+      <circle cx="9" cy="9" r="8.2" fill="#fff" stroke="#b5c3ea" />
+      <path d={down ? "M6 5.5 9 8.5l3-3M6 9.5l3 3 3-3" : "M6 8.5 9 5.5l3 3M6 12.5l3-3 3 3"} fill="none" stroke="#215dc6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export default function PhotoFolders({ onClose }: { onClose: () => void }) {
+  const [open, setOpen] = useState<number | null>(() => kept("folderOpen") ?? null);  // 열린 폴더 번호 (FOLDERS 순서)
+  const [zoom, setZoom] = useState<number | null>(() => kept("folderZoom") ?? null);  // 크게 보는 사진 순서 (열린 폴더 안)
+  // 지금 단계: boot(부팅 2.5초) → login(계정 누르기) → desk(바탕화면). 새로고침해서 폴더 창이 열린 채 돌아오면 바로 desk
+  const [stage, setStage] = useState<"boot" | "login" | "desk">(() => (kept("folderOpen") ?? null) === null ? "boot" : "desk");
+  useEffect(() => {
+    if (stage !== "boot") return;
+    new Image().src = BG; // 부팅 화면 동안 바탕화면 사진 미리 받기
+    const t = setTimeout(() => setStage("login"), BOOT_MS);
+    return () => clearTimeout(t);
+  }, [stage]);
+  // 작업표시줄 오른쪽 시계 (지금 시각, 30초마다 다시 봄) — 처음 그릴 땐 비워 뒀다가 화면에 뜬 뒤 채움
+  const [clock, setClock] = useState("");
+  useEffect(() => {
+    const tick = () => setClock(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+    tick();
+    const t = setInterval(tick, 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  // 폴더·크게 보기 = 뒤로가기 기록 한 칸씩 (lib/nav.ts)
+  function openFolder(k: number) {
+    if (push({ folderOpen: k, folderZoom: undefined })) setOpen(k);
+  }
+  function closeFolder() {
+    setOpen(null); setZoom(null);
+    if (history.state?.folderOpen !== undefined) travel(-1);
+  }
+  function openZoom(i: number) {
+    if (push({ folderZoom: i })) setZoom(i);
+  }
+  function closeZoom() {
+    setZoom(null);
+    if (history.state?.folderZoom !== undefined) travel(-1);
+  }
+  // 크게 보기에서 이전·다음 사진 = 새 칸은 안 쌓고 지금 칸에만 적음
+  function turnZoom(i: number) { setZoom(i); keep({ folderZoom: i }); }
+  usePop(() => { setOpen(history.state?.folderOpen ?? null); setZoom(history.state?.folderZoom ?? null); });
+
+  const folder = open === null ? null : FOLDERS[open];
+  const count = folder ? folder.photos.length : 0;
+
+  // 키보드: Esc = 크게 보기 닫기 → 폴더 창 닫기 → 사진첩 창 닫기(라운지로), ← → = 크게 보기에서 이전·다음 사진
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { if (zoom !== null) closeZoom(); else if (open !== null) closeFolder(); else goOut(onClose); }
+      if (zoom !== null && e.key === "ArrowRight") turnZoom((zoom + 1) % count);
+      if (zoom !== null && e.key === "ArrowLeft") turnZoom((zoom - 1 + count) % count);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, zoom, count, onClose]);
+
+  return (
+    <div className={styles.room} onClick={() => goOut(onClose)}>
+      {/* 사진첩 창 = 바탕화면 사진 + 폴더들이 왼쪽 위부터 세로로 줄지어 (윈도우 바탕화면처럼). 창 바깥 누르면 닫힘 */}
+      <div className={`${styles.screen} ${stage === "boot" ? styles.booting : ""}`} style={stage === "desk" ? { backgroundImage: `url(${BG})` } : undefined}
+        onClick={(e) => e.stopPropagation()} role="dialog" aria-label="루멕 사진첩" aria-busy={stage === "boot"}>
+        {stage === "boot" ? (
+          /* 부팅 화면: 네 색 깃발 + records / Rumeg xp + 아래 막대 (파란 칸 셋이 왼쪽 → 오른쪽으로 계속 흐름) */
+          <div className={styles.boot}>
+            <Mark id="pfBoot" />
+            <span className={styles.bootBar} aria-hidden="true"><i /><i /><i /></span>
+          </div>
+        ) : stage === "login" ? (
+          /* 로그인 화면: 위 진한 파란 띠 · 가운데 로고 + 안내 글 + 계정(누르면 바탕화면) · 아래 띠(왼쪽 Turn off computer = 사진첩 닫기) */
+          <div className={styles.login}>
+            <div className={styles.loginTop} />
+            <div className={styles.loginMid}>
+              <div className={styles.loginLogo}><Mark id="pfLogin" /></div>
+              <p className={styles.loginHint}>To begin, click your user name</p>
+              <button type="button" className={styles.user} onClick={() => setStage("desk")}>
+                <span className={styles.userPic}><img src={USER_PIC} alt="" draggable={false} /></span>
+                <span className={styles.userName}>{USER}</span>
+              </button>
+            </div>
+            <div className={styles.loginBottom}>
+              <button type="button" className={styles.turnOff} onClick={() => goOut(onClose)}>
+                <span className={styles.powerIcon} aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 3v8" /><path d="M7.2 6.2a7.5 7.5 0 1 0 9.6 0" /></svg>
+                </span>
+                Turn off computer
+              </button>
+              <p className={styles.loginNote}>After you log on, you can add or change accounts.<br />Just go to Control Panel and click User Accounts.</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button type="button" className={styles.screenClose} onClick={() => goOut(onClose)} aria-label="사진첩 닫기">✕</button>
+            <div className={styles.desktop}>
+              {FOLDERS.map((f, k) => (
+                <button key={f.dir} type="button" className={styles.folder} onClick={() => openFolder(k)}>
+                  <FolderIcon />
+                  <span className={styles.label}>{f.name}</span>
+                </button>
+              ))}
+            </div>
+            {/* 작업표시줄 (옛 윈도우 XP 처럼, 2026-12-04 사장님 "제일 아래에 같은 디자인으로 작업표시줄"): 초록 start · 파란 줄 · 오른쪽 시계. 눌러도 아무 일 없음 */}
+            <div className={styles.taskbar} aria-hidden="true">
+              <span className={styles.start}><Flag className={styles.startFlag} id="pfStart" />start</span>
+              <span className={styles.tray}>{clock}</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 폴더 창 = 옛 윈도우 XP 탐색기 모양 (2026-12-04 사장님 "XP 탐색기 사진처럼 완전히", 그 전 요즘 탐색기 모양 = art/photos/PhotoFolders.explorer-modern.backup.txt)
+          파란 제목 줄(✕ = 닫기) · 메뉴 줄 · 도구 줄(Back·Up = 바탕화면으로) · 주소 줄 · 왼쪽 파란 칸(할 일 목록, 장식) · 오른쪽 흰 칸 = 사진 썸네일 */}
+      {folder && (
+        <div className={styles.winBg} onClick={(e) => { e.stopPropagation(); closeFolder(); }}>
+          <section className={styles.win} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={folder.name}>
+            <header className={styles.xpTitle}>
+              <FolderIcon className={styles.xpTitleIcon} />
+              <span className={styles.xpTitleText}>{folder.name}</span>
+              {/* 최소화·최대화 = 모양만, ✕ = 폴더 창 닫기 */}
+              <span className={styles.xpBtn} aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 9.5h4.5" /></svg></span>
+              <span className={styles.xpBtn} aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.5 2.5h7v7h-7zM2.5 3.5h7" /></svg></span>
+              <button type="button" className={`${styles.xpBtn} ${styles.xpClose}`} onClick={closeFolder} aria-label="창 닫기">
+                <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+              </button>
+            </header>
+            {/* 메뉴 줄 (모양만) + 오른쪽 깃발 */}
+            <div className={styles.xpMenu} aria-hidden="true">
+              {["File", "Edit", "View", "Favorites", "Tools", "Help"].map((m) => <span key={m}>{m}</span>)}
+              <span className={styles.xpMenuFlag}><Flag className={styles.xpMenuFlagSvg} id="pfMenu" /></span>
+            </div>
+            {/* 도구 줄: Back · Up = 바탕화면으로 (폴더 창 닫기), 나머지는 모양만 */}
+            <div className={styles.xpTools}>
+              <button type="button" className={styles.tb} onClick={closeFolder}><ArrowIcon /><span className={styles.tbLabel}>Back</span><span className={styles.tbDrop} aria-hidden="true">▾</span></button>
+              <span className={`${styles.tb} ${styles.tbOff}`} aria-hidden="true"><ArrowIcon right /><span className={styles.tbDrop}>▾</span></span>
+              <button type="button" className={styles.tb} onClick={closeFolder} aria-label="바탕화면으로">
+                <svg viewBox="0 0 24 24" className={styles.tbIcon} aria-hidden="true">
+                  <path d="M2.5 8.5h7l1.5 1.5h9.5v10.5h-18z" fill="#f3cf62" stroke="#b08423" strokeWidth=".8" strokeLinejoin="round" />
+                  <path d="M14 18V7.5M10 11l4-4.5 4 4.5" fill="none" stroke="#2f9a24" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <i className={styles.tbSep} aria-hidden="true" />
+              <span className={styles.tb} aria-hidden="true">
+                <svg viewBox="0 0 24 24" className={styles.tbIcon}><circle cx="10" cy="9.5" r="6" fill="#d7ecff" stroke="#5a7fa8" strokeWidth="1.6" /><path d="M14.5 14l6 6" stroke="#8a6a3a" strokeWidth="3" strokeLinecap="round" /></svg>
+                <span className={styles.tbLabel}>Search</span>
+              </span>
+              <span className={styles.tb} aria-hidden="true"><FolderIcon className={styles.tbIcon} /><span className={styles.tbLabel}>Folders</span></span>
+              <i className={styles.tbSep} aria-hidden="true" />
+              <span className={styles.tb} aria-hidden="true">
+                <svg viewBox="0 0 24 24" className={styles.tbIcon}><rect x="2.5" y="3.5" width="19" height="17" rx="1.5" fill="#fff" stroke="#3b6fd0" strokeWidth="1.2" />
+                  {[6.5, 11, 15.5].flatMap((y) => [7, 12, 17].map((x) => <rect key={`${x}${y}`} x={x - 1.6} y={y - 1.3} width="3.2" height="2.6" fill="#3b6fd0" />))}</svg>
+                <span className={styles.tbDrop}>▾</span>
+              </span>
+            </div>
+            {/* 주소 줄 (모양만) */}
+            <div className={styles.xpAddress} aria-hidden="true">
+              <span className={styles.addrLabel}>Address</span>
+              <span className={styles.addrBox}>
+                <FolderIcon className={styles.addrIcon} />
+                <span className={styles.addrPath}>C:\Rumegrecords\{folder.name}</span>
+                <span className={styles.addrDrop}>▾</span>
+              </span>
+              <span className={styles.addrGo}><i>➜</i>Go</span>
+            </div>
+            <div className={styles.xpBody}>
+              {/* 왼쪽 파란 칸: 할 일 · 다른 곳 · 자세히 (모양만) */}
+              <aside className={styles.xpSide} aria-hidden="true">
+                <div className={styles.task}>
+                  <div className={styles.taskHead}>File and Folder Tasks<Chevron /></div>
+                  <ul className={styles.taskBody}>
+                    <li><FolderIcon className={styles.taskIcon} />Make a new folder</li>
+                    <li><GlobeIcon />Publish this folder to the Web</li>
+                    <li><FolderIcon className={styles.taskIcon} />Share this folder</li>
+                  </ul>
+                </div>
+                <div className={styles.task}>
+                  <div className={styles.taskHead}>Other Places<Chevron /></div>
+                  <ul className={styles.taskBody}>
+                    <li><FolderIcon className={styles.taskIcon} />Desktop</li>
+                    <li><FolderIcon className={styles.taskIcon} />My Documents</li>
+                    <li><FolderIcon className={styles.taskIcon} />Shared Documents</li>
+                    <li><ComputerIcon />My Computer</li>
+                    <li><GlobeIcon />My Network Places</li>
+                  </ul>
+                </div>
+                <div className={styles.task}>
+                  <div className={styles.taskHead}>Details<Chevron down /></div>
+                </div>
+              </aside>
+              {/* 오른쪽 흰 칸: 사진 썸네일 (네모 틀 안에 사진 비율 그대로) + 파일 이름 */}
+              <div className={styles.files}>
+                {folder.photos.map((_, i) => (
+                  <button key={i} type="button" className={styles.file} onClick={() => openZoom(i)}>
+                    <span className={styles.thumbBox}>
+                      <img src={src(folder.dir, i)} alt={`${i + 1}.jpg`} draggable={false} className={styles.thumbImg} />
+                    </span>
+                    <span className={styles.fileName}>{i + 1}.jpg</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 크게 보기 (도감·편지와 같은 모양) + 양옆 ‹ › 로 같은 폴더 안 사진 넘기기
+          2026-12-04 사장님: 사진을 눌러도 닫힘 + ✕ 는 사진 오른쪽 위 모서리 (그 전 = 사진 누르면 아무 일 없음, ✕ 는 화면 오른쪽 위) */}
+      {folder && zoom !== null && (
+        <div className={shared.zoomBg} onClick={(e) => { e.stopPropagation(); closeZoom(); }}>
+          <span className={styles.zoomFrame}>
+            <img className={styles.zoomImg} src={src(folder.dir, zoom)} alt={`${zoom + 1}.jpg`} />
+            <button type="button" className={styles.zoomX} onClick={(e) => { e.stopPropagation(); closeZoom(); }} aria-label="닫기">✕</button>
+          </span>
+          {count > 1 && <>
+            <button type="button" className={`${styles.zoomNav} ${styles.zoomPrev}`} aria-label="이전 사진"
+              onClick={(e) => { e.stopPropagation(); turnZoom((zoom - 1 + count) % count); }}>‹</button>
+            <button type="button" className={`${styles.zoomNav} ${styles.zoomNext}`} aria-label="다음 사진"
+              onClick={(e) => { e.stopPropagation(); turnZoom((zoom + 1) % count); }}>›</button>
+          </>}
+          <span className={styles.zoomName}>{zoom + 1}.jpg</span>
+        </div>
+      )}
+    </div>
+  );
+}

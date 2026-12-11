@@ -1,0 +1,90 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import shared from "./PhotoBooth.module.css";
+import styles from "./FrameWall.module.css";
+
+// ── 루멕 사진첩 = 액자 벽 (라운지 큰 액자 누르면 열림, 2026-11-10) ──
+// 라운지 베이지 벽에 진짜 액자 사진(사장님이 보내준 액자 사진에서 오려낸 것)을 오밀조밀 걸고, 액자 안 "창" 자리에 루멕 사진을 끼움
+// (처음엔 코드로 그린 액자였는데 사장님 "AI 느낌이 강해" → 진짜 액자 사진으로)
+// 액자 그림 만드는 법: art/frames/make.js → public/images/frames/*.webp (+ 아래 FRAME_IMGS 숫자)
+// 사진 누르면 크게 보기. 그 전 = 해님이 사진을 뱉는 화면(SunPhotos, 코드는 art/album/SunPhotos*.backup.txt 에 남김)
+
+// 액자 그림마다: 원본 크기(w·h px) + 창 자리들 [왼쪽 %, 위 %, 너비 %, 높이 %] (art/frames/make.js 가 출력한 값)
+const FRAME_IMGS = {
+  walnut2: { w: 663, h: 819, wins: [[49.62, 39.93, 28.96, 16.12], [49.77, 60.44, 28.96, 16.12]] }, // 호두나무 테 + 크림 매트, 창 2개
+  redCream: { w: 258, h: 355, wins: [[39.53, 38.03, 28.29, 25.35]] },  // 빨간 테 + 크림 매트
+  redRed: { w: 256, h: 348, wins: [[37.11, 37.64, 27.34, 25.29]] },    // 빨간 테 + 빨간 매트
+  walnutBox: { w: 481, h: 570, wins: [[29.52, 25.44, 41.16, 50]] },    // 진한 호두나무 상자 액자 + 흰 매트
+  redBox: { w: 309, h: 385, wins: [[32.36, 32.21, 35.28, 28.57]] },    // 빨간 상자 액자 + 폴라로이드
+  goldOrnate: { w: 149, h: 121, wins: [[10.74, 14.88, 79.19, 71.07]] }, // 금색 조각 테 (가로)
+  blackWide: { w: 149, h: 204, wins: [[13.42, 11.27, 72.48, 78.43]] },  // 굵은 검은 테
+  goldGreen: { w: 115, h: 142, wins: [[20, 16.2, 59.13, 66.9]] },      // 금색 테 + 초록 매트
+  silver: { w: 97, h: 75, wins: [[16.49, 18.67, 68.04, 61.33]] },      // 은색 테 + 흰 매트 (가로)
+} as const;
+type FrameName = keyof typeof FRAME_IMGS;
+
+// 벽에 거는 자리: 액자 그림 · 벽 위치(x·y = 왼쪽 위) · 너비(벽 단위, 높이는 액자 비율대로) · 창마다 들어갈 사진 (public/images/album/이름.webp)
+// 큰 호두나무 액자를 가운데 두고 둘레에 작은 액자들 (사장님이 보내준 갤러리 월 사진처럼)
+const HANG: { frame: FrameName; x: number; y: number; w: number; photos: string[] }[] = [
+  { frame: "walnut2",    x: 385, y: 150, w: 230, photos: ["02", "03"] },
+  { frame: "goldOrnate", x: 205, y: 110, w: 160, photos: ["01"] },
+  { frame: "redCream",   x: 215, y: 262, w: 150, photos: ["04"] },
+  { frame: "goldGreen",  x: 83,  y: 200, w: 100, photos: ["09"] },
+  { frame: "silver",     x: 63,  y: 345, w: 120, photos: ["10"] },
+  { frame: "redRed",     x: 637, y: 130, w: 150, photos: ["06"] },
+  { frame: "redBox",     x: 640, y: 356, w: 140, photos: ["05"] },
+  { frame: "blackWide",  x: 809, y: 190, w: 130, photos: ["08"] },
+  { frame: "walnutBox",  x: 405, y: 456, w: 190, photos: ["07"] },
+];
+
+// 벽 크기 = 걸린 액자들을 다 감싸는 네모 (여백 없이). 위치를 %로 바꿔서 화면 크기에 맞춰 통째로 늘었다 줄었다
+const placed = HANG.map((a) => ({ ...a, h: (a.w * FRAME_IMGS[a.frame].h) / FRAME_IMGS[a.frame].w }));
+const MIN_X = Math.min(...placed.map((a) => a.x)), MIN_Y = Math.min(...placed.map((a) => a.y));
+const WALL_W = Math.max(...placed.map((a) => a.x + a.w)) - MIN_X;
+const WALL_H = Math.max(...placed.map((a) => a.y + a.h)) - MIN_Y;
+
+const src = (name: string) => `/images/album/${name}.webp`;
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+export default function FrameWall({ onClose }: { onClose: () => void }) {
+  const [zoom, setZoom] = useState<string | null>(null); // 크게 보는 사진 이름
+
+  // Esc 로 크게 보기 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className={styles.room}>
+      <button type="button" className={shared.back} onClick={onClose} aria-label="라운지로 돌아가기">←</button>
+
+      {/* 액자 벽: 화면 가운데, 가로·세로 둘 다 화면 안에 들어오는 크기 */}
+      <div className={styles.wall} style={{ aspectRatio: `${WALL_W} / ${WALL_H}`, ["--ratio" as string]: WALL_W / WALL_H }}>
+        {placed.map((a) => (
+          <div key={a.frame} className={styles.frame}
+            style={{ left: pct(a.x - MIN_X, WALL_W), top: pct(a.y - MIN_Y, WALL_H), width: pct(a.w, WALL_W), height: pct(a.h, WALL_H) }}>
+            <img className={styles.frameImg} src={`/images/frames/${a.frame}.webp`} alt="" draggable={false} />
+            {/* 창마다 루멕 사진 (원래 액자 속 사진·그림·빈 칸 위에 덮음) */}
+            {FRAME_IMGS[a.frame].wins.map(([x, y, w, h], i) => a.photos[i] && (
+              <button key={i} type="button" className={styles.photo} onClick={() => setZoom(a.photos[i])} aria-label="사진 크게 보기"
+                style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
+                <img src={src(a.photos[i])} alt="루멕 사진" draggable={false} />
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      {/* 크게 보기 (도감·편지와 같은 모양): 어두운 바탕 아무 데나 누르거나 ✕·Esc로 닫기 */}
+      {zoom && (
+        <div className={shared.zoomBg} onClick={() => setZoom(null)}>
+          <img className={styles.zoomImg} src={src(zoom)} alt="루멕 사진" onClick={(e) => e.stopPropagation()} />
+          <button type="button" className={shared.zoomClose} onClick={() => setZoom(null)} aria-label="닫기">✕</button>
+        </div>
+      )}
+    </div>
+  );
+}

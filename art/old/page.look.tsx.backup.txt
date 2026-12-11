@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { keep, kept } from "@/lib/keep";
+import { travel } from "@/lib/nav";
+import dynamic from "next/dynamic";
+import Overlay from "@/components/Overlay";
+import { preloadLps } from "@/lib/lps";
+import { titleFont } from "@/components/fonts";
+import { XMAS_ON } from "@/components/xmasOn";
+import { place } from "@/lib/place";
+import { useLook } from "@/lib/useLook";
+import { PAGE1, PAGE2, type Obj } from "./objs";
+import { PHONE } from "./phone";
+import { PHONE_MODE } from "./phoneMode";
+import styles from "./main.module.css";
+
+// ── 전체 화면들은 "누를 때만" 코드를 받아옴 (2026-11-20 속도 개선) ──
+// 예전엔 라운지를 열 때 신문·LP장·카메라·옷 가게·술 메뉴 코드까지 한꺼번에 받아서 첫 화면이 무거웠음
+// dynamic = 그 화면이 처음 열릴 때 받아옴 (받는 동안은 globals.css 의 data-screen 바탕색이 라운지를 가려 줌)
+// ssr: false = 서버에서 미리 그리지 않음 (어차피 처음엔 안 보이는 화면들)
+const PhotoBooth = dynamic(() => import("@/components/PhotoBooth"), { ssr: false });
+const LoungeRadio = dynamic(() => import("@/components/LoungeRadio"), { ssr: false });
+const Snow = dynamic(() => import("@/components/Snow"), { ssr: false });
+const Xmas = dynamic(() => import("@/components/Xmas"), { ssr: false });
+const Letters = dynamic(() => import("@/components/Letters"), { ssr: false });
+const PhotoFolders = dynamic(() => import("@/components/PhotoFolders"), { ssr: false });
+const LpShelf = dynamic(() => import("@/components/LpShelf"), { ssr: false });
+const RumegShop = dynamic(() => import("@/components/RumegShop"), { ssr: false });
+const StaffIntro = dynamic(() => import("@/components/StaffIntro"), { ssr: false });
+const SantaGame = dynamic(() => import("@/components/SantaGame"), { ssr: false });
+const Drinks = dynamic(() => import("@/components/barMenus"), { ssr: false });
+
+const SCENES = [
+  { key: "page1", name: "Lounge", objs: PAGE1 },
+  { key: "page2", name: "Bar",    objs: PAGE2 },
+];
+const ALL = [...PAGE1, ...PAGE2];
+
+// 작은 안내창 대신 전체 화면으로 열리는 그림들 + 열려 있을 때 주소 끝 표시
+// (주소에 표시가 남아 있어서 새로고침해도 그 화면이 다시 열림. 예: /main#wall)
+const SCREEN_HASH: Record<string, string> = {
+  sofa: "#wall",       // 사진 벽
+  letters: "#letters", // 편지 그림 → 편지 모음 (2026-11-25. 그 전엔 루멕 신문 #news — 손님 기사는 나중에 다시 생각해 보기로 해서 뺌, 코드는 RumegNews.tsx 에 남김)
+  // guest(테이블 손님 그림) = 지금은 기능 없음 (2026-11-25. 그 전엔 편지 모음)
+  frame_main: "#photos", // 루멕 사진첩 (컴퓨터 바탕화면 + 폴더, 2026-11-10. 그 전엔 해님 → 액자 벽 → 사진 콜라주)
+  // frame_sub(작은 액자) = 기능 없음 (2026-11-25. 잠깐 큰 액자와 하나로 묶었다가 다시 분리, 그 전엔 인스타 링크)
+  lpshelf: "#lp",      // LP장 → 이번 달 추천 + 분류별 LP 목록 (2026-11-10)
+  shirt: "#shop",      // 옷 그림 → 루멕 옷 가게 (2026-11-18)
+  // coffee(바 커피 그라인더) = 기능 없음 (2026-11-25. 그 전엔 루멕 원두 #beans — 코드는 Beans.tsx 에 남김)
+  staff: "#staff",     // 바 직원 → 1~4호기 소개 (사진 + 능력치 그래프, 2026-11-20)
+  gift: "#santa",      // 바 선물 상자 → 산타를 잡아라 게임 + 룰렛 (2026-11-25, 크리스마스 동안만)
+  // 바 선반 4개 → 모두 같은 술 메뉴 창 (검색 첫 화면 → 위스키·칵테일·하이볼·맥주·와인, 2026-11-23 하나로 묶음)
+  shelf_1: "#drinks",
+  shelf_2: "#drinks",
+  shelf_3: "#drinks",
+  shelf_4: "#drinks",
+};
+const FULL_SCREEN = Object.keys(SCREEN_HASH).filter((k) => k !== "gift" || XMAS_ON);
+// 주소 끝 h가 그 화면 표시인지: "#news" 그대로거나 "#news-3"처럼 뒤에 세부 번호가 붙은 것 (신문 몇 호)
+const isScreenHash = (h: string, base: string) => h === base || h.startsWith(base + "-");
+
+// 그림마다 따로 주는 모양 (main.module.css): 선반 4개·케이크+컵은 한 덩어리로 같이 커짐, LP장·소파는 커질 때 기준점이 다름, 소파·DJ 부스는 그림 모양대로 눌림
+function objClass(id: string) {
+  if (id.startsWith("shelf_")) return styles.shelf;
+  if (id === "cake" || id === "cup") return styles.menu;
+  if (id === "lpshelf") return styles.lpshelf;
+  if (id === "sofa") return styles.sofa;
+  if (id === "vinyl") return styles.vinyl;
+  if (id === "lantern") return styles.lantern;
+}
+
+// ── 가게 내부: 라운지 → 바를 옆으로 이어 붙인 파노라마 ──
+export default function Main() {
+  const [active, setActive] = useState<string | null>(null); // 지금 열린 오버레이 id
+  const [lightOn, setLightOn] = useState(true);              // 랜턴 상태 (기본: 켜짐)
+  const sceneRefs = useRef<(HTMLDivElement | null)[]>([]);   // 장면으로 스크롤 이동할 때 사용
+  const current = ALL.find((o) => o.id === active);
+  const { pano: panoRef, world, near, out } = useLook(PHONE_MODE === "look"); // 폰 세로: 한눈에 보기 ↔ 다가가기 (lib/useLook.ts)
+
+  // 새로고침이면 랜턴 상태 그대로
+  // + 주소 끝 표시(#wall 등)가 있으면 그 화면 열기 (새로고침해도 그 화면 그대로)
+  // useLayoutEffect = 화면에 그리기 직전에 실행 → 라운지가 한 번 그려졌다가 바뀌는 깜빡임 없음
+  useLayoutEffect(() => {
+    if (kept("dark")) setLightOn(false); // 새로고침이면 불 끈 채로, 새로 들어오면 항상 켜진 채로 시작 (2026-11-25)
+    const id = FULL_SCREEN.find((k) => isScreenHash(location.hash, SCREEN_HASH[k]));
+    if (id) {
+      // 링크로 화면이 바로 열렸을 때도 뒤로가기 = 라운지가 되게: 기록을 [라운지, 그 화면] 두 칸으로 만듦
+      // 새로고침이면 이미 두 칸이 있으니(rumegScreen) 건드리지 않음 — 지우면 화면 안에서 들어간 곳(지구본 등)을 잊어버림 (2026-11-24 버그)
+      if (!history.state?.rumegScreen) {
+        const hash = location.hash;
+        history.replaceState(null, "", location.pathname + location.search);
+        history.pushState({ rumegScreen: true }, "", location.pathname + location.search + hash);
+      }
+      setActive(id);
+    }
+    // 새로고침 전에 보던 자리(라운지·바)로 바로 옮김
+    const pano = panoRef.current, at = kept<number>("pano");
+    if (pano && at) pano.scrollTo({ left: at * pano.scrollWidth, behavior: "instant" });
+  }, []);
+
+  // 휴대폰·브라우저 뒤로가기 → 주소 끝 표시가 빠짐 → 화면 닫고 라운지로 (2026-11-09 사장님 "뒤로가기 누르면 라운지로")
+  useEffect(() => {
+    const onPop = () => { setActive(FULL_SCREEN.find((k) => isScreenHash(location.hash, SCREEN_HASH[k])) ?? null); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // 라운지가 다 뜨고(load) 브라우저가 한가할 때 미리 받아 두는 것 (2026-11-25). 데이터 절약 모드면 안 받음
+  //   2.5초 뒤 = 밤(불 끈) 그림·라디오·눈 → 랜턴을 눌렀을 때 바로 바뀜
+  //   6초 뒤   = LP장 목록·추천 표지 → LP장을 눌렀을 때 바로 뜸 (2026-11-14 "LP 페이지 너무 느려")
+  useEffect(() => {
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (net?.saveData) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const later = (ms: number, job: () => void) => timers.push(setTimeout(() => {
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(job, { timeout: 3000 }); // 사파리엔 없음
+      else job();
+    }, ms));
+    const start = () => { later(2500, () => setNight(true)); later(6000, preloadLps); };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => { window.removeEventListener("load", start); timers.forEach(clearTimeout); };
+  }, []);
+
+  // 전체 화면이 열려 있는 동안만 주소 끝에 표시 붙이기
+  // + <html data-screen> 도 맞춰줌 (닫으면 지워서 라운지 가림막이 사라지게. layout.tsx·globals.css 참고)
+  useEffect(() => {
+    const hash = (active && SCREEN_HASH[active]) || "";
+    // 이미 그 화면의 세부 표시(예: 신문 "#news-3")가 붙어 있으면 그대로 둠 (화면이 직접 붙인 거라서)
+    // history.state 는 그대로 넘김 (뒤로가기 기록 표시가 지워지지 않게)
+    if (!(hash && isScreenHash(location.hash, hash))) history.replaceState(history.state, "", location.pathname + location.search + hash);
+    if (hash) document.documentElement.setAttribute("data-screen", hash.slice(1));
+    else document.documentElement.removeAttribute("data-screen");
+  }, [active]);
+
+  // 불을 끄면 라운지·바 모두 라디오와 랜턴(다시 켜기)만 누를 수 있음 (2026-11-25 사장님). 장면 넘기는 화살표는 그대로
+  const asleep = (id: string) => !lightOn && id !== "lantern";
+
+  // 밤 그림(장식 조명·라디오·랜턴 불꽃·눈)을 받기 시작했는지: 한가할 때 미리 / 랜턴에 커서·손가락이 닿으면 / 불을 끄면
+  const [night, setNight] = useState(false);
+  useEffect(() => { if (!lightOn) setNight(true); }, [lightOn]);
+
+  function toggleLight() {
+    const next = !lightOn;
+    setLightOn(next);
+    keep({ dark: !next }); // 새로고침해도 그대로
+  }
+
+  function onClick(id: string) {
+    if (id === "lantern") return toggleLight();                                   // 랜턴: 창 없이 밝기만 바꿈
+    // 전체 화면은 뒤로가기 기록을 한 칸 쌓으며 열기 → 뒤로가기 누르면 이 칸이 빠지면서 라운지로
+    if (SCREEN_HASH[id]) {
+      savePano(); // 지금 보던 자리도 같이 기억
+      history.pushState({ rumegScreen: true, pano: kept("pano"), look: kept("look") }, "", location.pathname + location.search + SCREEN_HASH[id]);
+    }
+    setActive(id);
+  }
+
+  // 전체 화면 닫기 (← 버튼): 열 때 쌓은 칸이 있으면 뒤로가기로 빼서 닫음 (기록에 빈 칸이 남지 않게), 없으면 그냥 닫기
+  function closeScreen() {
+    if (history.state?.rumegScreen) travel(-1); // → popstate 가 화면을 닫음 (두 번 눌러도 한 번만 — lib/nav.ts)
+    else setActive(null);
+  }
+
+  function goTo(i: number) {
+    // 화살표 누르면 이름표·화살표를 바로 바꾸고, 미끄러지는 동안(약 0.9초)은 스크롤로 다시 바뀌지 않게
+    goingRef.current = true;
+    clearTimeout(goingTimer.current);
+    goingTimer.current = setTimeout(() => { goingRef.current = false; }, 900);
+    setSceneIdx(i);
+    sceneRefs.current[i]?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+  }
+
+  // 지금 보고 있는 장면 (0 = 라운지, 1 = 바): 화면 가운데가 바 장면 시작보다 오른쪽이면 바
+  // → 왼쪽 위 이름표·넘기기 화살표를 장면에 맞게 바꿈 (2026-11-23)
+  const [sceneIdx, setSceneIdx] = useState(0);
+  const goingRef = useRef(false); // 화살표로 넘어가는 중
+  const panoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 라운지·바를 어디까지 밀었는지 기억 (전체 너비에서 몇 % 자리인지)
+  function savePano() {
+    clearTimeout(panoTimer.current);
+    const pano = panoRef.current;
+    if (pano) keep({ pano: pano.scrollLeft / pano.scrollWidth });
+  }
+  const goingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const pano = panoRef.current;
+    if (!pano) return;
+    const onScroll = () => {
+      clearTimeout(panoTimer.current);
+      panoTimer.current = setTimeout(savePano, 250); // 멈추면 자리 기억 (새로고침용)
+      if (goingRef.current) return;
+      const bar = sceneRefs.current[1];
+      if (!bar) return;
+      const center = pano.scrollLeft + pano.clientWidth / 2;
+      setSceneIdx(center >= bar.offsetLeft - pano.offsetLeft ? 1 : 0);
+    };
+    onScroll();
+    pano.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => { clearTimeout(panoTimer.current); pano.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
+  }, []);
+
+  // 그림 하나 그리기
+  function renderObj(scene: string, o: Obj) {
+    const src = `/images/${scene}/${o.img}`, pos = place(o.pos, PHONE[o.id]); // 폰 세로 자리 = phone.ts (art/phone.js)
+    // 라운지 그림 = 먼저 받기, 바 그림 = 화면 가까이 올 때 받기
+    const load = scene === "page1" ? { fetchPriority: "high" as const } : { loading: "lazy" as const };
+    // 방 선은 폰 세로 stack 에서만 세로용 그림(room_m)으로
+    if (o.id === "room" && PHONE_MODE === "stack") return <picture key={o.id} className={`at ${styles.deco}`} style={pos}><source media="(orientation: portrait)" srcSet="/images/page2/room_m.webp" /><img src={src} alt="" {...load} /></picture>;
+    if (o.deco) return <img key={o.id} className={`at ${styles.deco}`} src={src} alt="" {...load} style={pos} />;
+    if (o.id === "radio") return night && <LoungeRadio key={o.id} on={!lightOn} pos={pos} body={src} />;
+    if (o.id === "gift" && !XMAS_ON) return null;
+    const lantern = o.id === "lantern", label = lantern ? (lightOn ? "랜턴 끄기" : "랜턴 켜기") : o.title;
+    return (
+      <button key={o.id} type="button" data-id={o.id} style={pos} onClick={() => onClick(o.id)} onPointerEnter={lantern ? () => setNight(true) : undefined} title={label} aria-label={label} tabIndex={asleep(o.id) ? -1 : undefined}
+        className={["obj at", styles.hot, objClass(o.id), asleep(o.id) && styles.asleep, lantern && !lightOn && styles.lanternOn].filter(Boolean).join(" ")}>
+        {/* 불 끄면 랜턴이 켜짐: 번지는 빛 + 불꽃 (먹선 그림 뒤에) */}
+        {lantern && night && <><span className={styles.lanternGlow} /><img className={styles.lanternLit} src="/images/page1/lantern_lit.webp" alt="" /></>}
+        {o.img && <img src={src} alt="" {...load} />}
+      </button>
+    );
+  }
+
+  return (
+    <div data-phone={PHONE_MODE} className={`${styles.body} ${lightOn ? "" : styles.bodyDim}`}>
+      {/* 가로 스크롤 상자: 폰은 그림 높이 꽉 채우고 옆으로 밀기, 컴퓨터는 한 장면씩 넘김 */}
+      <div ref={panoRef} className={styles.pano}>
+        {/* 폰 세로에선 이 칸이 통째로 커졌다 작아졌다 함. 컴퓨터에선 없는 것과 같음(display: contents) */}
+        <div ref={world} className={styles.world}>
+        {SCENES.map((sc, i) => (
+          <div key={sc.key} ref={(el) => { sceneRefs.current[i] = el; }} className={`${styles.scene} ${titleFont.className}`} aria-label={sc.name}>
+            {sc.key === "page1" && <Xmas dark={!lightOn} night={night} scene={1} back />} {/* 소파·스탠드 뒤 크리스마스 트리 */}
+            {sc.objs.map((o) => renderObj(sc.key, o))}
+            {sc.key === "page2" && night && <Snow on={!lightOn} />}          {/* 불 끄면 바 창밖에 눈 */}
+            <Xmas dark={!lightOn} night={night} scene={sc.key === "page1" ? 1 : 2} /> {/* 크리스마스 장식 (불 끄면 조명이 켜짐) */}
+          </div>
+        ))}
+        </div>
+      </div>
+
+      {/* 장면 이름표 + 넘기기 화살표 (2026-11-23 사장님: 예전 오른쪽 아래 "Lounge / Bar" 대신)
+          왼쪽 위 = 지금 장면 이름 / 라운지 = 오른쪽 화살표 → 바, 바 = 왼쪽 화살표 → 라운지
+          화면에 고정 (폰은 라운지가 화면보다 넓어서 그림 안에 붙이면 끝까지 밀어야 보임) */}
+      <p className={`${styles.sceneName} ${titleFont.className}`} aria-live="polite">{SCENES[sceneIdx].name}</p>
+      {sceneIdx === 0 ? (
+        <button type="button" className={`${styles.arrow} ${styles.arrowRight}`} onClick={() => goTo(1)} aria-label="바로 넘어가기">
+          <svg viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12 H44 M34 3 L45 12 L34 21" /></svg>
+        </button>
+      ) : (
+        <button type="button" className={`${styles.arrow} ${styles.arrowLeft}`} onClick={() => goTo(0)} aria-label="라운지로 넘어가기">
+          <svg viewBox="0 0 48 24" aria-hidden="true"><path d="M46 12 H4 M14 3 L3 12 L14 21" /></svg>
+        </button>
+      )}
+
+      {/* 폰 세로: 다가간 상태에서 가게 전체로 물러나기 */}
+      {near && <button type="button" className={styles.whole} onClick={out}>전체 보기</button>}
+
+      {/* 소파 = 루멕 필터 사진 (흰 화면 전체) */}
+      {active === "sofa" && <PhotoBooth onClose={closeScreen} />}
+
+      {/* 편지 그림 = 편지 모음 (흑백 꽃 사진 바탕 전체 화면) */}
+      {active === "letters" && <Letters onClose={closeScreen} />}
+
+      {/* 큰 액자 = 루멕 사진첩 (바탕화면처럼 노란 폴더들 → 누르면 탐색기 창) */}
+      {active === "frame_main" && <PhotoFolders onClose={closeScreen} />}
+
+      {/* LP장 = 이번 달 추천 LP + 분류별 목록 (회색 웹진 스타일) */}
+      {active === "lpshelf" && <LpShelf onClose={closeScreen} />}
+
+      {/* 옷 그림 = 루멕 옷 가게 (점선 휴대폰 틀 + 빙글빙글 도는 반팔, ‹ › 로 넘기기) */}
+      {active === "shirt" && <RumegShop onClose={closeScreen} />}
+
+      {/* 바 선반 4개 = 술 메뉴 한 창 (검색 첫 화면 → 술 페이지(탭 + 포스터) → 정보 창) */}
+      {active?.startsWith("shelf_") && <Drinks onClose={closeScreen} />}
+
+      {/* 바 선물 상자 = 산타를 잡아라 (달리기 게임 → 룰렛 → 쿠폰) */}
+      {active === "gift" && <SantaGame onClose={closeScreen} />}
+
+      {/* 바 직원 = 1~4호기 소개 (사진 · 이름/나이/설명 · 육각형 능력치) */}
+      {active === "staff" && <StaffIntro onClose={closeScreen} />}
+
+      <Overlay open={!!current && !FULL_SCREEN.includes(active!)} onClose={() => setActive(null)}>
+        <div className="overlay-text"><strong>{current?.title}</strong>{current?.body}</div>
+      </Overlay>
+    </div>
+  );
+}

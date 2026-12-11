@@ -1,0 +1,275 @@
+/* ── 루멕 사진첩 = 컴퓨터 바탕화면 (2026-11-10) ── */
+
+/* 2026-12-04 사장님 "사진 액자 누르면 비동기 창으로, 이 사진 위에 폴더": .room = 뒤 라운지를 살짝 어둡게(바깥 누르면 닫힘), .screen = 바탕화면 사진 창
+   (그 전 2026-11-10 ~ 12-04 = 라운지 베이지 전체 화면, CSS = art/photos/PhotoFolders.fullscreen.module.css.backup.txt) */
+.room {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(30, 25, 20, .32); animation: fade .22s ease both;
+  font-family: "Segoe UI", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+/* 사진첩 창: 바탕화면 사진(1200×750 = 16:10)이 창을 꽉 채움, 모서리 각지게
+   (2026-12-04 사장님 "메인 창 테두리 90도로, 크기 조금 줄여줘" → 그 전 = 너비 900px · 모서리 6px 둥글게) */
+.screen {
+  position: relative; width: min(800px, 100%); aspect-ratio: 16 / 10; max-height: 100%;
+  background: #3a78d4 center / cover no-repeat; /* overflow 는 안 숨김: ✕ 가 창 바깥 위에 나와야 해서 */
+  container-type: inline-size; /* 부팅 화면 글자 크기를 창 너비(cqw)에 맞추려고 */
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .4); animation: winUp .28s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+@keyframes winUp { from { transform: translateY(14px) scale(.96); opacity: 0; } }
+/* ✕ = 배경 없이 흰 글자만, 창 바깥 오른쪽 위 (2026-12-04 사장님 "X 뒤 배경 빼고 흰색, 창 안 말고 위에", 그 전 = 창 안 어두운 동그라미) */
+.screenClose {
+  position: absolute; bottom: 100%; right: -4px; margin-bottom: 4px; padding: 2px 6px; border: none; background: none;
+  cursor: pointer; color: #fff; font-size: 24px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); opacity: .9;
+}
+.screenClose:hover { opacity: 1; transform: scale(1.12); }
+
+/* ── 부팅 화면 (열 때 1.8초, PhotoFolders.tsx BOOT_MS) ── 까만 화면 + 가운데 깃발·records·Rumeg xp + 아래 막대에 파란 칸 셋이 왼쪽 → 오른쪽으로 계속 흐름
+   2026-12-04 사장님 "옛 윈도우 XP 부팅 화면이랑 배치·크기 똑같게": 모든 크기 = em (글자 크기 기준) → 창 너비에 맞춰 통째로 커지고 작아짐 */
+.booting { background: #000; }
+.boot {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 9.5cqw; /* 9.5cqw = 창 너비의 9.5% (2026-12-04 사장님 "좀 크고 가운데가 아님" → 13cqw 에서 줄이고 위아래 가운데로) */
+}
+/* 로고 = 깃발(글자 위 오른쪽, 크게) — 깃발이 글자보다 오른쪽으로 덜 나가게 둬서 로고 덩어리가 막대와 같은 세로 가운데에 옴. + 작은 records + 큰 Rumeg + 주황 xp */
+.bootMark { position: relative; padding-top: 1.2em; color: #fff; font-weight: 400; line-height: 1; font-family: "Franklin Gothic Medium", "Franklin Gothic", Arial, sans-serif; }
+.bootFlag { position: absolute; top: 0; left: 1.3em; width: 1.8em; height: auto; }
+/* records = 옛 XP 의 Microsoft 글자처럼 가늘게(Franklin Gothic Book), Rumeg 바로 위에 붙게 (2026-12-04 사장님 "간격 줄이고 폰트·굵기 조절") */
+.bootSmall { font: 400 .36em/1 "Franklin Gothic Book", "Segoe UI", Arial, sans-serif; margin: 0 0 0 .1em; letter-spacing: .005em; }
+.bootName { letter-spacing: -.015em; margin: -.17em 0 0; line-height: 1; }
+.bootName sup { font-size: .44em; color: #f7761a; vertical-align: .95em; margin-left: .08em; letter-spacing: 0; }
+/* 막대: 글자 아래 멀찍이, 둥근 회색 테두리 틀 안을 파란 칸 셋이 지나감 (틀 밖은 잘림) */
+.bootBar {
+  position: relative; margin-top: 1.05em; width: 2.05em; height: .22em; overflow: hidden;
+  border: max(2px, .022em) solid #b4b4b4; border-radius: .07em; background: #000;
+}
+.bootBar i {
+  position: absolute; top: calc(50% - .055em); left: 0; width: .11em; height: .11em; border-radius: .015em;
+  background: linear-gradient(#b9d0ff, #3a64e0 50%, #1d3aa8); animation: bootRun 1.6s linear infinite;
+}
+.bootBar i:nth-child(2) { left: .14em; }
+.bootBar i:nth-child(3) { left: .28em; }
+@keyframes bootRun { from { transform: translateX(-.4em); } to { transform: translateX(2.1em); } }
+@media (prefers-reduced-motion: reduce) { .bootBar i { animation-duration: 3s; } }
+
+/* ── 로그인 화면 (부팅 다음, 계정 누르면 바탕화면) ── 옛 XP 시작 화면 모양: 위 진한 파란 띠 · 가운데 밝은 파랑 · 아래 남색 띠(위 주황 선)
+   크기 = cqw (창 너비 %) → 폰·컴퓨터 같은 배치 */
+.login { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; color: #fff; font-family: "Franklin Gothic Book", "Segoe UI", Arial, sans-serif; }
+.loginTop {
+  flex: 0 0 14%; background: #00309c;
+  border-bottom: 2px solid; border-image: linear-gradient(90deg, rgba(255, 255, 255, .3), rgba(220, 235, 255, .9) 40%, rgba(255, 255, 255, .35)) 1;
+}
+.loginMid {
+  flex: 1; position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3cqw;
+  background: radial-gradient(ellipse 38% 60% at 6% 10%, rgba(175, 205, 255, .8), transparent 70%), #5a7edc;
+}
+/* 가운데 왼쪽의 희미한 세로선 */
+.loginMid::before {
+  content: ""; position: absolute; left: 19%; top: 45%; bottom: 4%; width: 1px;
+  background: linear-gradient(transparent, rgba(255, 255, 255, .35) 30%, rgba(255, 255, 255, .35) 70%, transparent);
+}
+.loginLogo { font-size: 5.2cqw; margin-left: 52%; }
+.loginHint { margin: 0 0 3cqw 27%; font-size: max(12px, 3cqw); line-height: 1.2; }
+/* 계정 칸: 왼쪽 진한 파랑 → 오른쪽으로 사라짐, 그림(노란 테두리) + 이름 */
+.user {
+  position: relative; margin: 0 12% 0 22%; display: flex; align-items: flex-start; gap: 2.2cqw; padding: 1.1cqw;
+  border: none; border-radius: 1cqw 0 0 1cqw; cursor: pointer; text-align: left; color: #fff; font: inherit;
+  background: linear-gradient(90deg, #1c4bbd, #2457c9 45%, rgba(40, 90, 205, 0));
+}
+.user:hover, .user:focus-visible { outline: none; background: linear-gradient(90deg, #1546c4, #2a5fd6 50%, rgba(40, 90, 205, 0)); }
+.userPic {
+  flex: none; width: 8.5cqw; min-width: 44px; aspect-ratio: 1; padding: .7cqw; display: flex;
+  background: #fff; border: max(2px, .35cqw) solid #f2c45a; border-radius: .6cqw;
+}
+.user:hover .userPic, .user:focus-visible .userPic { border-color: #ffd97a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); }
+.userPic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.userName { font-size: max(14px, 2.8cqw); padding-top: .6cqw; }
+.loginBottom {
+  flex: 0 0 19%; display: flex; align-items: center; justify-content: space-between; gap: 3%; padding: 0 4% 0 2%;
+  background: linear-gradient(100deg, #4b3fb6, #2a3ea8 35%, #0d35a0);
+  border-top: 3px solid; border-image: linear-gradient(90deg, rgba(247, 150, 60, .35), #f9a04a 30%, #f6a352 60%, rgba(247, 150, 60, 0)) 1;
+}
+/* Turn off computer = 사진첩 닫기 */
+.turnOff {
+  display: flex; align-items: center; gap: 1.2cqw; padding: .5cqw; border: none; background: none; cursor: pointer;
+  color: #fff; font: inherit; font-size: max(13px, 2.6cqw); white-space: nowrap;
+}
+.turnOff:hover { text-decoration: underline; }
+.powerIcon {
+  display: grid; place-items: center; width: 4cqw; min-width: 22px; aspect-ratio: 1; border-radius: .5cqw;
+  background: linear-gradient(#f9a067, #e5531a 60%, #c73d0c); border: 1px solid rgba(255, 255, 255, .7); box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.powerIcon svg { width: 62%; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+.loginNote { margin: 0; font: 1.45cqw/1.4 Tahoma, "Segoe UI", Arial, sans-serif; }
+
+/* ── 작업표시줄 (창 맨 아래) = 옛 윈도우 95 (2026-12-04 사장님 "바탕화면 전체를 95로") ──
+   회색 줄 + 볼록한 Start + 열린 창 단추(눌린 모양) + 오른쪽 오목한 시계 칸. 그 전 XP 파란 줄 = art/photos/PhotoFolders.xp.module.css.backup.txt */
+.taskbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: center; gap: 4px; padding: 3px 3px 2px;
+  background: #c0c0c0; box-shadow: inset 0 1px #dfdfdf, inset 0 2px #fff; user-select: none;
+  font: 12px "Microsoft Sans Serif", Tahoma, "Malgun Gothic", sans-serif; color: #000;
+}
+.start { flex: none; display: flex; align-items: center; gap: 4px; height: 23px; padding: 0 6px 0 4px; border: none; background: #c0c0c0; font: inherit; font-weight: 700; color: #000; cursor: pointer; box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }
+.startOn { box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; } /* Start 메뉴 펼친 동안 눌린 모양 */
+.startFlag { width: 18px; height: auto; }
+.task {
+  flex: 0 1 170px; min-width: 0; display: flex; align-items: center; gap: 4px; height: 23px; padding: 0 6px; font-weight: 700;
+  background: repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px; box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080;
+}
+.taskIcon { width: 16px; height: 16px; flex: none; object-fit: contain; }
+.taskText { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Start 메뉴 (2026-12-04 사장님 "start 누르면 게임이 뜨고"): 작업표시줄 바로 위 회색 볼록 상자 + 왼쪽 남색 띠(세로 글씨) + 게임 줄 (올리면 남색) */
+.startMenu {
+  position: absolute; left: 2px; bottom: 28px; z-index: 6; display: flex; padding: 3px; background: #c0c0c0; color: #000;
+  box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff, 2px 2px 0 rgba(0, 0, 0, .25);
+  font: 12px "Microsoft Sans Serif", Tahoma, "Malgun Gothic", sans-serif; animation: startUp .12s ease-out;
+}
+@keyframes startUp { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+.startSide { flex: none; display: flex; align-items: flex-end; width: 22px; padding: 6px 0; background: linear-gradient(#000080, #1084d0); color: #c0c0c0; writing-mode: vertical-rl; transform: rotate(180deg); font: 700 15px/22px Arial, sans-serif; letter-spacing: .02em; }
+.startSide b { margin-top: 4px; color: #fff; font-weight: 400; }
+.startItems { display: flex; flex-direction: column; min-width: 150px; padding: 1px 0; }
+.startItem { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px 0 6px; border: none; background: none; font: inherit; color: #000; text-align: left; white-space: nowrap; cursor: pointer; }
+.startItem:hover, .startItem:focus-visible { outline: none; background: #000080; color: #fff; }
+.startIcon { width: 24px; height: 24px; flex: none; }
+.startSep { margin: 2px 2px 1px; border: none; border-top: 1px solid #808080; border-bottom: 1px solid #fff; }
+/* 빨간 전원 단추 그림 (작업대 끄기) */
+.startPower { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 3px; background: linear-gradient(#ff6b5b, #d61f13 60%, #a8120a); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), 0 1px 1px rgba(0, 0, 0, .4); }
+.startPower svg { width: 64%; fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; }
+@media (prefers-reduced-motion: reduce) { .startMenu { animation: none; } }
+.tray { margin-left: auto; flex: none; display: flex; align-items: center; height: 23px; padding: 0 10px; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080; }
+
+/* 폴더들: 창 왼쪽 끝에 촘촘한 세로 한 줄, 넘치면 오른쪽 줄로 (옛 윈도우 바탕화면처럼 — 2026-12-04 사장님 "폴더를 세로로 이런 식으로", 그 전 = 칸 118px 로 띄엄띄엄) */
+.desktop {
+  position: absolute; inset: 14px 60px 40px 10px; /* 오른쪽 = ✕ 자리, 아래 = 작업표시줄 자리 */
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 72px); grid-auto-columns: 84px;
+  gap: 0 6px; align-content: start; /* 2026-12-04 "아이콘끼리 위아래 간격 조금 줄여" → 그 전 = 칸 84px + 사이 4px */
+}
+.folder {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  width: 84px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px;
+  background: none; cursor: pointer; color: #fff;
+}
+/* 마우스 올리면 이름이 남색 바탕 + 점선 (옛 윈도우 95 바탕화면 아이콘 고른 모양, 2026-12-04 — 그 전 XP 파란 상자) */
+.folder:hover .label, .folder:focus-visible .label { background: #000080; outline: 1px dotted #fff; text-shadow: none; }
+.folder:focus-visible { outline: none; }
+.icon { width: 40px; height: auto; display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3)); }
+/* 이름 = 흰 픽셀 글씨(갈무리11, fonts.ts pixelFont) + 검은 그림자 (옛 윈도우 바탕화면 아이콘처럼 자글자글, 2026-12-04 — 그 전 = 깔끔한 기본 글꼴 + 부드러운 그림자) */
+.label {
+  padding: 0 2px; font-size: 12px; line-height: 14px; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  -webkit-font-smoothing: none; text-shadow: 1px 1px 0 rgba(0, 0, 0, .85), 0 0 3px rgba(0, 0, 0, .4);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+
+/* ── 폴더 창 = 옛 윈도우 95 탐색기 (2026-12-04 사장님 "폴더 디자인 너무 쨍해, 95 레이아웃으로") ──
+   창 테두리·제목 줄·메뉴·상태 줄 = win95.module.css. 그 전 XP 탐색기 = art/photos/PhotoFolders.xp.module.css.backup.txt */
+.winBg {
+  position: fixed; inset: 0; z-index: 10; background: rgba(30, 26, 22, .18);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: fade .15s ease;
+}
+@keyframes fade { from { opacity: 0; } }
+/* 그림판 · 카메라 자리 = 바탕화면 창 안, 작업표시줄 위 칸 전체 (창이 이 안에서만 뜸) */
+.inScreen { position: absolute; inset: 0 0 30px; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 8px; background: rgba(0, 0, 0, .06); }
+.inScreenGame { container-type: size; } /* 게임 창(우주 유영 · 지뢰 찾기)은 이 칸 크기(cqw·cqh)에 맞춰 줄어듦 (2026-12-04) */
+.fwin { position: relative; width: min(600px, 100%); height: min(420px, 100%); } /* relative = 지울까요? 창이 이 안에서 뜨게 */
+/* 위치 칸(폴더 그림 + 이름 + ▾) + 한 단계 위로 단추 */
+.ftools { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px 2px; border-top: 1px solid #808080; box-shadow: inset 0 1px #fff; }
+.comboWrap { position: relative; z-index: 3; flex: 0 1 260px; min-width: 0; }
+.combo { width: 100%; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 0 0 4px; border: none; background: #fff; font: inherit; color: #000; text-align: left; cursor: pointer; }
+.comboIcon { width: 16px; height: auto; flex: none; }
+.comboText { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.comboDrop { flex: none; align-self: stretch; width: 16px; margin: 2px; display: grid; place-items: center; font-size: 9px; background: #c0c0c0; box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }
+.comboDropOn { box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; } /* 펼친 동안 ▾ 눌린 모양 */
+/* ▾ 폴더 목록: 위치 칸 바로 아래 흰 상자, 위에서 아래로 스르륵 펼쳐짐. 고른(지금) 폴더 = 남색 줄 */
+.dropList {
+  position: absolute; top: 100%; left: 0; right: 0; margin: 0; padding: 1px; list-style: none;
+  background: #fff; border: 1px solid #000; animation: dropOpen .16s ease-out both;
+}
+@keyframes dropOpen { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+.dropItem { width: 100%; display: flex; align-items: center; gap: 4px; padding: 2px 4px; border: none; background: none; font: inherit; color: #000; text-align: left; cursor: pointer; }
+.dropSub { padding-left: 22px; } /* 사진 안 폴더는 한 칸 들여서 */
+.dropItem:hover, .dropItem:focus-visible, .dropOn { outline: none; background: #000080; color: #fff; }
+.upBtn { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: none; background: #c0c0c0; cursor: pointer; box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }
+.upBtn:active { box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }
+.upIcon { width: 16px; height: 16px; }
+/* 흰 칸: 폴더·사진 아이콘들 */
+.fview {
+  flex: 1; min-height: 0; overflow-y: auto; margin-top: 2px; padding: 10px 8px; background: #fff;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 6px; align-content: start;
+}
+.item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px; border: none; background: none; font: inherit; color: #000; cursor: pointer; }
+.itemIcon { width: 34px; height: auto; }
+/* 사진·그림 썸네일 = 회색 테두리 네모 안에 비율 그대로 */
+.thumb { width: 80px; aspect-ratio: 1; display: grid; place-items: center; padding: 2px; border: 1px solid #c0c0c0; background: #fff; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.itemName { max-width: 100%; padding: 0 2px; text-align: center; overflow-wrap: anywhere; }
+/* 마우스 올리면 95 선택 모양: 이름 남색 바탕 흰 글씨 + 점선, 썸네일 테두리 남색 */
+.item:hover .itemName, .item:focus-visible .itemName { background: #000080; color: #fff; outline: 1px dotted #000; }
+.item:hover .thumb, .item:focus-visible .thumb { border-color: #000080; }
+.item:focus-visible { outline: none; }
+/* 내 그림·사진 칸: 썸네일 오른쪽 위에 작은 95 ✕ 단추 (내가 저장한 것에만) */
+.cell { position: relative; display: grid; }
+.del { position: absolute; top: 4px; right: 4px; }
+/* 지울까요? 창 (폴더 창 위) */
+.dlgBg { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(0, 0, 0, .12); }
+.dlg { width: min(300px, 92%); }
+.dlgBody { display: flex; flex-direction: column; gap: 8px; padding: 12px 10px 8px; }
+.dlgMsg { margin: 2px; overflow-wrap: anywhere; }
+.dlgNote { margin: 0 2px; font-size: 11.5px; color: #333; }
+.dlgBtns { display: flex; justify-content: center; gap: 8px; margin-top: 2px; }
+.fnote { grid-column: 1 / -1; margin: 4px 2px; color: #444; }
+
+/* ── 크게 보기 ── */
+.zoomImg {
+  /* 2026-12-04 사장님 "컴퓨터에서 너무 크게 뜸, 폴더 창(820×540)보다 작게" → 최대 680×450 (그 전 화면의 88%×84% 까지) */
+  max-width: min(88vw, 680px); max-height: min(84vh, 450px); width: auto; height: auto; display: block; cursor: zoom-out; /* 사진 눌러도 닫힘 */
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+}
+/* 사진 + ✕ (배경 없는 흰 글자, 사진 바깥 오른쪽 위 — 2026-12-04 사장님, 바탕화면 창 ✕ 와 같은 모양) */
+.zoomFrame { position: relative; display: block; }
+.zoomX {
+  position: absolute; bottom: 100%; right: -4px; margin-bottom: 4px; padding: 2px 6px; border: none; background: none;
+  cursor: pointer; color: #fff; font-size: 24px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); opacity: .9;
+}
+.zoomX:hover { opacity: 1; transform: scale(1.12); }
+.zoomNav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 46px; height: 46px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 30px; line-height: 1;
+}
+.zoomNav:hover { background: rgba(255, 255, 255, .3); }
+.zoomPrev { left: 14px; }
+.zoomNext { right: 14px; }
+.zoomName { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; pointer-events: none; }
+
+/* 폰: 창이 화면 가득, 썸네일 3줄 */
+@media (max-width: 600px) {
+  /* 폰: 사진첩 창 = 세로로 조금 긴 4:5 (바탕화면 사진은 가운데 기준으로 잘림), 폴더 조금 작게 */
+  .room { padding: 16px; }
+  .screen { width: 92%; aspect-ratio: 4 / 5; } /* 2026-12-04 "크기 조금 줄여줘" → 그 전 = 가득(100%) */
+  /* 폰 아이콘 = 30px · 칸 58px (2026-12-04 사장님 "휴대폰에서 폴더 크기 좀 줄여줘", 그 전 = 40px · 칸 70px) */
+  .desktop { inset: 8px 50px 36px 4px; grid-template-rows: repeat(auto-fill, 58px); grid-auto-columns: 64px; gap: 0 4px; }
+  .folder { width: 64px; padding: 3px 2px; gap: 2px; }
+  .icon { width: 30px; }
+  .loginNote { display: none; } /* 폰: 아래 안내 두 줄은 너무 작아져서 숨김 */
+  /* 폰: 창이 세로로 길어 로고·글·계정을 크게, 왼쪽으로 */
+  .loginMid { gap: 5cqw; }
+  .loginLogo { font-size: 9cqw; margin-left: 36%; }
+  .loginHint { margin: 0 0 4cqw 14%; font-size: 4.2cqw; }
+  .user { margin: 0 4% 0 10%; gap: 3cqw; padding: 2cqw; }
+  .userPic { width: 17cqw; }
+  .userName { font-size: 4.6cqw; }
+  .label { font-size: 12px; } /* 픽셀 글꼴(갈무리11)은 12px 에서 가장 또렷함 */
+  .winBg { padding: 28px; } /* 2026-12-04 사장님 "폰에서 폴더 화면 너무 커, 바탕화면 창보다 작게" (그 전 = 화면 가득, padding 0) */
+  /* 폰: 폴더 창 = 바탕화면 창(330×412)보다 작게 300×360, 썸네일 3줄 (그 전 = 334×410) */
+  .fwin { width: min(300px, 100%); height: min(360px, 100%); } /* 바탕화면 창(폰 92% 너비)보다 작게 — 2026-12-04 창 줄이며 같이 */
+  .fview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 4px; padding: 8px 6px; }
+  .thumb { width: 100%; }
+  .inScreen { padding: 4px; }
+  .task { flex-basis: 120px; }
+  /* 폰: 크게 보기 사진 = 폴더 창(334×410)보다 작게 최대 280×360 (2026-12-04 사장님 "폰에서도 창보다 큼") */
+  .zoomImg { max-width: min(72vw, 280px); max-height: min(60vh, 360px); }
+  .zoomNav { width: 38px; height: 38px; font-size: 24px; }
+  .zoomPrev { left: 6px; }
+  .zoomNext { right: 6px; }
+}

@@ -1,0 +1,257 @@
+/* ── 루멕 신문 화면 (2026-11-10 잡지형 레이아웃: 흰 종이 + 얇은 검은 선 격자 + 동그란 기하학 고딕) ── */
+
+/* 화면 전체 = 라운지 바탕과 같은 베이지색 위에서 위아래로 밀어서 읽음 (2026-11-03 사장님 요청) */
+.room {
+  container-type: inline-size; /* 아래 @container 기준 (2026-12-01) */
+  --ink: #111;
+  --line: 1.5px solid var(--ink);                        /* 격자 선 */
+  --font: var(--f-outfit), var(--f-pretendard), sans-serif; /* 영문·숫자 = Outfit, 한글 = Pretendard */
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto;
+  background: #ebe7df;
+  padding: 64px 16px 48px; /* 위는 ← 버튼 자리 */
+  font-family: var(--font); color: var(--ink);
+  word-break: keep-all; /* 한글 낱말 중간에서 줄 안 바뀌게 */
+}
+.room button { font-family: inherit; }
+
+/* ── 지난 호 목록 ── */
+/* 컴퓨터(1000px↑): 왼쪽 사이드바 200px + 신문 */
+.layout {
+  display: grid; grid-template-columns: 200px minmax(0, 940px);
+  gap: 32px; justify-content: center; align-items: start;
+}
+/* 사이드바: 신문을 내려 읽어도 화면에 붙어 있음(sticky) */
+.side { position: sticky; top: 24px; max-height: calc(100svh - 48px); overflow-y: auto; }
+.issuesHead { font-weight: 400; font-size: 28px; letter-spacing: .01em; padding-bottom: 6px; border-bottom: var(--line); }
+.month { font-size: 11px; font-weight: 400; font-style: italic; margin: 14px 0 4px; letter-spacing: .06em; }
+.issues ul { list-style: none; }
+.issueItem {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  background: none; border: none; border-bottom: 1px solid #b9b2a3; padding: 9px 6px;
+  font: inherit; color: inherit;
+}
+.issueItem:hover { background: rgba(0, 0, 0, .04); }
+.issueNo { display: block; font-size: 15px; letter-spacing: .02em; }
+.issueNo small { font-size: 11px; font-style: italic; margin-left: 4px; }
+.issueTitle { display: block; font-size: 12px; line-height: 1.5; margin-top: 2px; color: #4a4a4a; }
+.issueOn { background: var(--ink); color: #fff; }
+.issueOn:hover { background: var(--ink); }
+.issueOn .issueTitle { color: #ddd; }
+
+/* 폰 전용: "NO.03 ▾" 버튼 + 서랍 뒤 어두운 막 (컴퓨터에선 숨김) */
+.listBtn, .scrim { display: none; }
+
+/* 신문 아래: 지난 호 · (01 / 02) · 다음 호 */
+.pager { display: flex; justify-content: space-between; align-items: center; max-width: 940px; margin: 18px auto 0; }
+.pager button {
+  background: none; border: none; cursor: pointer; padding: 6px 4px;
+  font-size: 15px; color: var(--ink); letter-spacing: .04em;
+}
+/* 01 · 02 버튼: 얇은 선 네모 두 칸, 지금 면은 검은 칸 */
+.sides { display: flex; border: var(--line); }
+.pager .sides button { padding: 6px 22px; }
+.pager .sides button + button { border-left: var(--line); }
+.pager .sides .sideOn { background: var(--ink); color: #fff; cursor: default; }
+
+.stage { min-width: 0; }
+
+/* 중간 화면(1000px 아래): 사이드바 대신 버튼 + 서랍 */
+@media (max-width: 999px) {
+  .layout { display: block; }
+  .side {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 3;
+    width: min(80vw, 300px); max-height: none; padding: 20px 16px;
+    background: #ebe7df; box-shadow: 4px 0 18px rgba(0,0,0,.18);
+    transform: translateX(-105%); transition: transform .25s ease; /* 평소엔 왼쪽 화면 밖에 숨음 */
+  }
+  .sideOpen { transform: none; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 2; background: rgba(30, 20, 10, .3); }
+  .listBtn {
+    display: block; position: absolute; top: 14px; right: 16px;
+    background: none; border: var(--line); padding: 4px 12px;
+    font-size: 14px; letter-spacing: .04em; color: var(--ink); cursor: pointer;
+  }
+}
+
+/* ── 종이: 흰 종이 한 장, 바깥 여백에 네 귀퉁이 작은 글씨 ── */
+.paper {
+  position: relative; background: #fff;
+  padding: 44px clamp(14px, 4.5vw, 44px);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 10px 30px rgba(0,0,0,.12);
+  /* 신문지 크기 고정 (2026-11-03 "일정하게, 빈칸 있어도 돼"): 이 비율보다 내용이 적으면 아래가 빔 */
+  aspect-ratio: 1200 / 1594;
+}
+/* 1면·2면을 같은 칸에 겹침 → 종이 높이 = 둘 중 긴 면. 안 보는 면은 자리만 차지하고 숨김 */
+.faces { display: grid; }
+.face { grid-area: 1 / 1; min-width: 0; border: var(--line); align-self: start; }
+.faceHidden { visibility: hidden; }
+
+/* 네 귀퉁이 작은 글씨 */
+.corner {
+  position: absolute; font-size: 9.5px; line-height: 1.25; letter-spacing: .05em; font-style: italic;
+  color: var(--ink); text-decoration: none; background: none; border: none; padding: 0; cursor: pointer;
+}
+.cTL { top: 14px; left: clamp(14px, 4.5vw, 44px); }
+.cTR { top: 14px; right: clamp(14px, 4.5vw, 44px); font-style: normal; font-size: 11px; }
+.cBL { bottom: 16px; left: clamp(14px, 4.5vw, 44px); }
+.cBR { bottom: 16px; right: clamp(14px, 4.5vw, 44px); }
+.corner:disabled { opacity: .3; cursor: default; }
+
+/* ── 격자: 줄(.row)마다 위에 선, 줄 안의 칸끼리는 왼쪽 선 ── */
+.row { display: grid; }
+.row + .row, .guestBlock, .row + .guestBlock { border-top: var(--line); }
+.row > * + * { border-left: var(--line); }
+.row > * { min-width: 0; }
+
+/* 공통 글씨 */
+.small { font-size: 11px; line-height: 1.5; }
+.italic { font-style: italic; font-size: 11px; line-height: 1.35; letter-spacing: .02em; }
+.kicker { font-style: italic; font-size: 10px; letter-spacing: .06em; }
+.bigTitle { font-weight: 400; font-size: clamp(30px, 5vw, 52px); line-height: .98; letter-spacing: -.01em; text-transform: uppercase; }
+.giantNo { font-weight: 300; font-size: clamp(96px, 17vw, 180px); line-height: .78; letter-spacing: -.06em; }
+.arrowIcon { width: 34px; height: 34px; flex: none; color: var(--ink); }
+.pin { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; }
+
+/* 맨 위 메뉴 줄: ≡ · 작은 칸들 · 가운데 로고 · ↗ */
+.navRow { grid-template-columns: 44px 1fr 1.2fr 1fr 2fr 1fr 1.3fr 1fr 44px; min-height: 40px; }
+.navCell {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 9px; letter-spacing: .06em; font-style: italic; padding: 4px;
+  background: none; border: none; color: var(--ink); text-decoration: none;
+}
+button.navCell { cursor: pointer; }
+button.navCell:hover { background: #f1f1f1; }
+.navLogo { font-style: normal; }
+.navLogo img { height: 22px; width: auto; display: block; }
+.navIcon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--ink); text-decoration: none; font-size: 18px;
+}
+.navIcon i { display: block; width: 16px; height: 1.5px; background: var(--ink); }
+.row > .navCell, .row > .navIcon { border-left: var(--line); }
+.row > :first-child { border-left: none; }
+/* 메뉴 줄 아래 빈 띠 (레퍼런스처럼) */
+.spacer { height: 10px; }
+
+/* 맨 위 큰 칸: 왼쪽 사진 | 오른쪽 (이름·한마디 / 두 칸) */
+.hero { grid-template-columns: 1fr 1fr; }
+.heroPhoto { width: 100%; height: 100%; min-height: 300px; aspect-ratio: 4 / 5; object-fit: cover; display: block; background: #e6e6e6; }
+.heroSide { display: grid; grid-template-rows: 1fr auto; }
+.heroMain { padding: 26px 22px 14px 34px; display: flex; flex-direction: column; gap: 6px; }
+.heroTitle { font-weight: 400; font-size: clamp(30px, 4.6vw, 46px); line-height: 1; letter-spacing: -.01em; }
+.heroQuote { font-style: italic; font-size: 13px; line-height: 1.45; max-width: 24em; margin-top: 4px; }
+.place { margin-top: auto; align-self: flex-end; font-size: 9px; letter-spacing: .05em; padding-top: 18px; }
+.heroCells { display: grid; grid-template-columns: 1fr 1fr; border-top: var(--line); }
+.heroCells > * + * { border-left: var(--line); }
+.heroCells > .small { padding: 22px 18px; display: flex; align-items: center; }
+.linkCell {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 18px; background: none; border: none; cursor: pointer; text-align: left;
+  font-size: 10px; line-height: 2; letter-spacing: .05em; color: var(--ink);
+}
+.linkCell:hover .arrowIcon { transform: translateX(3px); }
+.arrowIcon { transition: transform .15s; }
+
+/* 섹션 머리: 큰 제목 · 가운데 기울인 글씨 · 아주 큰 숫자 */
+.sectionHead { grid-template-columns: 1.4fr 1fr auto; align-items: end; overflow: hidden; } /* 큰 숫자가 선 밖으로 안 삐져나가게 */
+.sectionHead > * + * { border-left: none; } /* 머리 줄 안은 선 없이 한 칸처럼 */
+.sectionHead .bigTitle { padding: 40px 0 12px 12px; }
+.sectionHead .italic { padding-bottom: 18px; text-align: center; }
+.sectionHead .giantNo { padding: 8px 6px 0 0; }
+.sectionHead2 { grid-template-columns: auto 1fr 1.4fr; }
+.sectionHead2 .giantNo { padding-left: 4px; }
+
+/* 묻고 답하기 줄: 빈 칸 · 사진 · 질문 칸 2×2 */
+.qaRow { grid-template-columns: .45fr 1.2fr 2fr; }
+.qaPhoto { width: 100%; height: 100%; object-fit: cover; display: block; min-height: 200px; }
+.qaGrid { display: grid; grid-template-columns: 1fr 1fr; }
+.qaCell { padding: 14px 14px 16px; display: flex; flex-direction: column; justify-content: center; gap: 6px; text-align: center; }
+.qaGrid > :nth-child(even) { border-left: var(--line); }
+.qaGrid > :nth-child(n+3) { border-top: var(--line); }
+.qaQ { font-size: 14px; line-height: 1.3; letter-spacing: .01em; }
+
+/* 띠: ✱ 굵은 두 줄 · 기울인 날짜 (두 번 반복) */
+.strip { grid-template-columns: 1fr 1fr; }
+.strip > * + * { border-left: none; }
+.strip p { display: flex; align-items: center; justify-content: space-around; gap: 10px; padding: 10px 14px; }
+.strip b { font-weight: 400; font-size: 14px; line-height: 1.05; letter-spacing: .02em; }
+.strip i { font-size: 9px; letter-spacing: .06em; }
+.star { font-size: 30px; line-height: 1; }
+
+/* 둘째 손님부터: ABOUT OUR GUEST */
+.aboutHead { grid-template-columns: 1.6fr 1fr; align-items: center; }
+.aboutHead > * + * { border-left: none; }
+.aboutHead .bigTitle { padding: 30px 0 16px 12px; }
+.aboutHead .italic { text-align: center; }
+.aboutRow { grid-template-columns: 1.15fr 1.1fr .55fr; }
+.aboutText { padding: 22px 20px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.aboutText b { font-weight: 600; }
+.aboutQuote { font-size: 17px; line-height: 1.35; }
+.aboutFig { position: relative; margin: 0; }
+.aboutFig img { width: 100%; height: 100%; min-height: 220px; aspect-ratio: 4 / 5; object-fit: cover; display: block; filter: grayscale(1); }
+.aboutFig figcaption {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 10px; background: #fff; border-top: var(--line); font-size: 9.5px; letter-spacing: .04em;
+}
+.aboutFig .arrowIcon { width: 22px; height: 22px; }
+/* 세로로 꽉 찬 반복 글씨 (레퍼런스 "FAVORITE REDHEAD" 칸) */
+.vertical {
+  overflow: hidden; word-break: break-all; text-transform: uppercase;
+  font-size: clamp(20px, 2.8vw, 30px); line-height: .9; letter-spacing: -.01em; padding: 2px 0 0 4px;
+  contain: size; /* 글씨 양이 줄 높이를 늘리지 않게 (높이는 옆 칸들이 정하고 넘치는 글씨는 잘림) */
+}
+
+/* ── 2면 ── */
+.playHead { grid-template-columns: 1fr 1.5fr; align-items: center; }
+.playHead > * + * { border-left: none; }
+.playHead .italic { padding: 0 0 0 24%; }
+.playHead .bigTitle { padding: 30px 0 22px; }
+.playRow { grid-template-columns: 1fr 1fr; }
+.songList { list-style: none; padding: 24px 20px 24px 22%; font-size: 11.5px; line-height: 1.75; letter-spacing: .02em; }
+.songList span { font-size: 9px; font-style: italic; margin: 0 2px; }
+.listen { display: flex; align-items: center; justify-content: space-between; padding: 20px 28px 20px 18%; }
+.listen .arrowIcon { width: 40px; height: 40px; }
+.adGrid { grid-template-columns: 1fr 1fr; }
+.adGrid > * + * { border-left: none; }
+.ad { padding: 22px 20px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; text-align: center; min-height: 150px; }
+.adGrid > :nth-child(even) { border-left: var(--line); }
+.adGrid > :nth-child(n+3) { border-top: var(--line); }
+.adBig { font-size: clamp(20px, 2.6vw, 28px); line-height: 1.1; letter-spacing: -.01em; }
+.adDark { background: var(--ink); color: #fff; }
+
+/* ── 폰 (좁은 화면): 칸들을 위아래로 쌓기 ──
+   2026-12-01: 화면 폭(@media) 대신 담는 상자 폭(@container) 기준 — 술 검색 반쪽 창 안의 이달의 기사도 좁으면 이 모양 (상자 = 신문 .room · 이달의 기사 .wrap) */
+@media (max-width: 759px) { .room { padding: 56px 8px 32px; } }
+@container (max-width: 759px) {
+  .paper { padding: 40px 10px 44px; }
+  /* 메뉴 줄: ≡ · 호수 · 로고 · ↗ 만 */
+  .navRow { grid-template-columns: 40px 1fr 2fr 40px; }
+  .navRow > :nth-child(3), .navRow > :nth-child(4), .navRow > :nth-child(6), .navRow > :nth-child(7), .navRow > :nth-child(8) { display: none; }
+  .navLogo img { height: 18px; }
+  /* 위아래로 쌓는 줄들: 칸끼리 왼쪽 선 대신 위 선 */
+  .hero, .heroCells, .qaRow, .aboutRow, .playRow, .playHead, .aboutHead { grid-template-columns: 1fr; }
+  .hero > * + *, .heroCells > * + *, .qaRow > * + *, .aboutRow > * + *, .playRow > * + * { border-left: none; border-top: var(--line); }
+  .heroPhoto { min-height: 0; aspect-ratio: 4 / 4.4; }
+  .heroMain { padding: 20px 16px 12px; }
+  .blank, .vertical { display: none; }
+  .qaRow > .qaGrid { border-top: var(--line); }
+  .qaPhoto { aspect-ratio: 4 / 3; min-height: 0; }
+  .sectionHead { grid-template-columns: 1fr auto; }
+  .sectionHead .italic { display: none; }
+  .sectionHead2 { grid-template-columns: auto 1fr; }
+  .sectionHead .bigTitle { padding: 26px 0 10px 10px; font-size: 30px; }
+  .giantNo { font-size: 96px; }
+  .strip { grid-template-columns: 1fr; }
+  .strip > :nth-child(2) { display: none; }
+  .aboutHead .italic { text-align: left; padding: 0 0 14px 12px; }
+  .aboutHead .bigTitle { padding-bottom: 6px; }
+  .playHead .italic { padding: 20px 16px 0; }
+  .playHead .bigTitle { padding: 10px 16px 20px; }
+  .songList { padding: 18px 16px; }
+  .listen { padding: 16px; }
+  .adGrid { grid-template-columns: 1fr; }
+  .adGrid > :nth-child(even) { border-left: none; }
+  .adGrid > * + * { border-top: var(--line); }
+  .pager .sides button { padding: 6px 16px; }
+}

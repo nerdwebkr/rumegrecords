@@ -1,0 +1,222 @@
+// ── 산타를 잡아라: 그림 (규칙은 santaRun.ts) ── 2026-11-25
+// 라운지·바 손그림처럼 먹선으로 그리고, 선이 살짝 떨리게 (세 가지 모양을 번갈아 그림 = 손으로 그린 만화처럼)
+// 직원 얼굴 = 사장님이 그린 바 직원 그림(staff.webp) 그대로, 색 = 크리스마스 장식(art/xmas.js)과 같은 색
+import { GROUND, LIVES, SIZE, type Kind, type Run } from "./santaRun";
+
+const INK = "#1f1b18", BG = "#ebe7df", FAR = "#cbc3b4", RED = "#b9554c", DEEP = "#8f3834", GREEN = "#7f9a69", DARK = "#57765a", GOLD = "#cfa24a", CREAM = "#fffaf0", SACK = "#c9ad83", SKIN = "#f0dfcd";
+type P = [number, number];
+
+// 직원 얼굴 오리기: staff.webp(237×504)에서 머리·얼굴만 (어깨선 빼고)
+const HEAD: P[] = [[0, 0], [237, 0], [237, 122], [206, 152], [176, 160], [164, 184], [98, 226], [56, 188], [44, 148], [0, 142]];
+const FACE: P[] = [[40, 60], [100, 40], [180, 60], [196, 110], [178, 160], [160, 186], [98, 218], [58, 186], [44, 140]]; // 얼굴 안쪽 (바탕색으로 칠해서 뒤 그림을 가림)
+
+export function makeDrawer(ctx: CanvasRenderingContext2D, head: HTMLImageElement) {
+  let seed = 1, boil = 0;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const start = (id: number) => { seed = id * 7919 + boil * 104729 + 13; }; // 그림마다 정해진 떨림 → 다른 그림이 늘어도 안 튐
+
+  const path = (pts: P[], j: number, close = false) => {
+    const q = pts.map(([x, y]) => [x + rnd() * j, y + rnd() * j] as P);
+    ctx.beginPath();
+    if (close) {
+      const m = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = m(q[q.length - 1], q[0]);
+      ctx.moveTo(...s);
+      q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
+      ctx.closePath();
+    } else {
+      ctx.moveTo(...q[0]);
+      for (let i = 1; i < q.length - 1; i++) ctx.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
+      ctx.lineTo(...q[q.length - 1]);
+    }
+  };
+  // 먹선 / 부드럽게 닫힌 칠 + 먹선 / 각진 칠 + 먹선
+  const line = (pts: P[], w = 2.6, c = INK, j = 1) => { path(pts, j); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+  const blob = (pts: P[], fill: string, w = 2.6, c = INK) => { path(pts, 0.8, true); ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); } };
+  const poly = (pts: P[], fill: string, w = 2.6) => {
+    ctx.beginPath(); pts.forEach(([x, y], i) => { const a = x + rnd(), b = y + rnd(); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill(); if (w) { ctx.lineWidth = w; ctx.strokeStyle = INK; ctx.stroke(); }
+  };
+  const round = (x: number, y: number, rx: number, ry: number, fill: string, w = 2.6) => blob(Array.from({ length: 9 }, (_, i) => [x + Math.cos((i / 9) * 6.283) * rx * 1.06, y + Math.sin((i / 9) * 6.283) * ry * 1.06] as P), fill, w);
+  const dot = (x: number, y: number, r: number, c: string) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); };
+  const at = (x: number, y: number, fn: () => void, rot = 0, flip = false) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); if (flip) ctx.scale(-1, 1); fn(); ctx.restore(); };
+
+  // ── 직원 (발 = 0,0) ── run = 다리 움직임(0~2π), air = 뛰는 중
+  function staff(id: number, run: number, pose: "run" | "air" | "stand" | "cheer") {
+    start(id);
+    const hip: P = [0, -34], sh: P = [3, -60];
+    const leg = (p: number, back: boolean) => {
+      const f: P = pose === "run" ? [Math.sin(p) * 19, -Math.max(0, Math.cos(p)) * 15] : pose === "air" ? [back ? -17 : 15, back ? -10 : -16] : [back ? -8 : 8, 0];
+      const k: P = [(hip[0] + f[0]) / 2 + (pose === "run" || pose === "air" ? 7 : 1), (hip[1] + f[1]) / 2 - 1];
+      line([hip, k, f, [f[0] + 8, f[1] - 1]], 3.4);
+    };
+    leg(run + Math.PI, true); leg(run, false);
+    const arm = (p: number, back: boolean) => {
+      if (pose === "cheer") return line([sh, [sh[0] + (back ? -15 : 15), -72], [sh[0] + (back ? -21 : 21), -92 + Math.sin(run * 2) * 3]], 3);
+      if (pose === "stand") return line([sh, [back ? -11 : 13, -46], [back ? -10 : 13, -32]], 3);
+      const s = pose === "air" ? (back ? -1 : 1) : Math.sin(p);
+      line([sh, [sh[0] + s * 12 - 2, -46], [sh[0] + s * 19 + 5, -47 - Math.abs(s) * 5]], 3);
+    };
+    arm(run, true);
+    poly([[-9, -62], [13, -62], [12, -32], [-10, -32]], CREAM, 2.8);                       // 윗옷
+    poly([[-6, -50], [11, -50], [13, -24], [-9, -24]], DARK, 2.4);                          // 앞치마
+    line([[-5, -50], [0, -62]], 2); line([[10, -50], [7, -62]], 2);
+    arm(run + Math.PI, false);
+    if (head.complete && head.naturalWidth) at(2, -59, () => {
+      ctx.scale(0.215, 0.215); ctx.translate(-104, -212);
+      ctx.beginPath(); FACE.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = BG; ctx.fill();
+      ctx.beginPath(); HEAD.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.clip();
+      ctx.drawImage(head, 0, 0);
+    });
+    else round(2, -80, 18, 20, BG);
+  }
+
+  // ── 산타 머리 (목 = 0,0, 오른쪽 보는 모습) ──
+  function santaHead(mood: "run" | "scared" | "sorry") {
+    round(1, -13, 12, 12, SKIN, 2.2);
+    blob([[-11, -10], [-9, 2], [-2, 10], [8, 10], [15, 2], [13, -8], [5, -6], [-3, -6]], CREAM, 2.2);    // 수염
+    blob([[-16, -20], [-2, -17], [14, -18], [16, -23], [0, -24], [-15, -26]], CREAM, 2.2);                // 모자 털
+    poly([[-13, -25], [13, -24], [6, -38], [-8, -41], [-24, -33], [-12, -33]], RED, 2.2);                 // 모자
+    round(-26, -31, 5, 5, CREAM, 2);
+    dot(10, -9, 2.9, DEEP);                                                                               // 코
+    if (mood === "sorry") { line([[1, -14], [4, -12], [7, -14]], 1.8, INK, 0.3); line([[1, 1], [5, -1], [9, 1]], 1.8, INK, 0.3); }
+    else { dot(5, -14, 1.7, INK); if (mood === "scared") { round(7, 1, 3, 4, DEEP, 1.6); line([[-9, -44], [-12, -52]], 1.8); line([[2, -46], [2, -54]], 1.8); line([[12, -43], [17, -50]], 1.8); } }
+  }
+  // ── 달리는 산타 (발 = 0,0) ──
+  function santa(id: number, run: number, air: boolean, scared: boolean) {
+    start(id);
+    const bob = air ? 0 : -Math.abs(Math.sin(run)) * 3;
+    at(0, bob, () => {
+      blob([[-14, -64], [-32, -70], [-44, -56], [-42, -38], [-26, -30], [-12, -40]], SACK, 2.6);          // 자루
+      line([[-34, -60], [-28, -50], [-31, -42]], 1.8);
+      for (const p of [run, run + Math.PI]) {
+        const f: P = air ? [p > run ? -15 : 14, -12] : [Math.sin(p) * 17, -Math.max(0, Math.cos(p)) * 12 - bob];
+        line([[0, -26], [(f[0] + 8) / 2, -14], f], 8, DEEP, 0.4);
+        line([[f[0] - 3, f[1] - 2], [f[0] + 9, f[1] - 2]], 6.5, INK, 0.4);
+      }
+      blob([[-19, -24], [-21, -42], [-12, -60], [6, -62], [18, -48], [20, -28], [8, -18], [-10, -18]], RED, 2.6);
+      line([[-20, -33], [0, -30], [20, -34]], 5, INK, 0.6); poly([[2, -36], [11, -36], [11, -27], [2, -27]], GOLD, 1.8);
+      line([[-4, -55], [-16, -58], [-20, -62]], 6, DEEP, 0.5); round(-21, -63, 4, 4, INK, 0);             // 자루 잡은 팔
+      at(2, -58, () => santaHead(scared ? "scared" : "run"), 0, scared);
+    });
+  }
+  // ── 꼬마전구 줄에 묶여 앉은 산타 ──
+  function santaTied(id: number, t: number) {
+    start(id);
+    const sh = Math.sin(t * 9) * (t < 1.2 ? 1.6 : 0.4);
+    at(sh, 0, () => {
+      blob([[-22, -4], [-44, -2], [-52, -20], [-44, -40], [-28, -36], [-20, -18]], SACK, 2.6); line([[-40, -34], [-36, -24], [-40, -16]], 1.8);
+      for (const y of [-6, -2]) { line([[4, -10], [22, y - 4], [38, y]], 9, DEEP, 0.4); line([[38, y - 8], [39, y + 1]], 8, INK, 0.4); }
+      blob([[-20, -2], [-23, -24], [-14, -44], [4, -46], [17, -32], [19, -10], [8, 0], [-10, 1]], RED, 2.6);
+      const loops: P[][] = [[[-21, -34], [-4, -27], [16, -35]], [[-23, -23], [-2, -15], [19, -24]], [[-22, -12], [-2, -5], [19, -13]]];
+      loops.forEach((l) => line(l, 2, INK, 0.5));
+      loops.forEach((l, k) => [0.15, 0.5, 0.85].forEach((u, i) => {
+        const x = l[0][0] + (l[2][0] - l[0][0]) * u, y = l[0][1] + Math.sin(u * Math.PI) * 6, on = (Math.floor(t * 2.4) + i + k) % 2 === 0;
+        if (on) dot(x, y + 3, 6, "rgba(255,207,115,.45)");
+        round(x, y + 4, 2.4, 3.4, on ? "#ffd98a" : [GOLD, GREEN, "#7f9fae"][(i + k) % 3], 1.4);
+      }));
+      at(-1, -42, () => santaHead("sorry"), Math.sin(t * 2) * 0.05);
+    });
+  }
+
+  // ── 장애물 ──
+  function box(w: number, h: number, c: string, rib: string) {
+    poly([[-w / 2, 0], [w / 2, 0], [w / 2 - 1, -h], [-w / 2 + 1, -h]], c); poly([[-w / 2 - 3, -h], [w / 2 + 3, -h], [w / 2 + 3, -h - 7], [-w / 2 - 3, -h - 7]], c, 2.4);
+    line([[0, 0], [0, -h - 7]], 4.5, rib, 0.6);
+    for (const s of [-1, 1]) line([[0, -h - 7], [s * 8, -h - 16], [s * 12, -h - 10], [0, -h - 7]], 2.8, rib, 0.6);
+  }
+  function thing(id: number, kind: Kind) {
+    start(id);
+    const [w, h] = SIZE[kind];
+    if (kind === "gift") box(w - 6, h - 13, RED, GOLD);
+    else if (kind === "tall") box(w - 6, h - 13, GREEN, RED);
+    else if (kind === "mug") {
+      blob([[14, -22], [24, -21], [23, -7], [13, -7], [15, -10], [18, -14], [16, -18]], BG, 2.4);
+      poly([[-16, -h], [15, -h], [13, 0], [-14, 0]], CREAM); line([[-16, -h], [0, -h + 4], [15, -h]], 2.2); line([[-9, -12], [-3, -9], [3, -13], [9, -10]], 2);
+      line([[-5, -h - 5], [-2, -h - 10], [-5, -h - 15]], 1.8, FAR); line([[5, -h - 5], [8, -h - 10], [5, -h - 15]], 1.8, FAR);
+    } else if (kind === "snowman") {
+      round(0, -14, 17, 14, CREAM); round(0, -36, 11, 11, CREAM); line([[-9, -27], [0, -24], [10, -27]], 4.5, RED, 0.6); line([[7, -26], [9, -16]], 4.5, RED, 0.6);
+      dot(-4, -38, 1.6, INK); dot(4, -38, 1.6, INK); poly([[0, -35], [-9, -32], [0, -32]], GOLD, 1.4); line([[-16, -18], [-24, -26]], 2.2); dot(0, -18, 1.5, INK); dot(0, -11, 1.5, INK);
+    } else for (const [x, c, k] of [[-9, DARK, 1], [9, GOLD, 0.82]] as [number, string, number][]) { // 술병 둘
+      poly([[x - 8, 0], [x + 8, 0], [x + 8, -20 * k], [x + 3, -28 * k], [x + 3, -h * k], [x - 3, -h * k], [x - 3, -28 * k], [x - 8, -20 * k]], c, 2.4);
+      poly([[x - 6, -5], [x + 6, -5], [x + 6, -14], [x - 6, -14]], CREAM, 1.4);
+    }
+  }
+
+  // ── 배경: 옛 서울역(가운데 둥근 지붕) · 나무 · 가로등 ──
+  function station(x: number, g: number) {
+    start(71);
+    const L = (pts: P[], w = 2.2) => line(pts.map(([a, b]) => [x + a, g - b] as P), w, FAR, 0.6);
+    L([[-190, 0], [-190, 62], [-70, 62]]); L([[190, 0], [190, 62], [70, 62]]); L([[-196, 62], [-196, 70], [-66, 70]]); L([[196, 62], [196, 70], [66, 70]]); // 양쪽 건물
+    L([[-70, 0], [-70, 92], [70, 92], [70, 0]]); L([[-76, 92], [-76, 100], [76, 100], [76, 92]]);                                                            // 가운데 건물
+    L([[-48, 100], [-46, 128], [-28, 148], [0, 156], [28, 148], [46, 128], [48, 100]]); L([[0, 156], [0, 176]]); L([[-9, 156], [-8, 164], [8, 164], [9, 156]]); // 둥근 지붕
+    L([[-34, 70], [-34, 40], [-20, 54], [0, 58], [20, 54], [34, 40], [34, 70]], 1.8); L([[-34, 0], [-34, 40], [34, 40], [34, 0]], 1.8);                      // 큰 아치 창
+    for (const a of [-170, -142, -114, -86, 86, 114, 142, 170]) { L([[a - 8, 20], [a - 8, 46], [a, 52], [a + 8, 46], [a + 8, 20], [a - 8, 20]], 1.6); }
+    for (const s of [-1, 1]) L([[s * 60, 92], [s * 60, 112], [s * 54, 122], [s * 48, 112]], 1.8);
+  }
+  function pine(x: number, g: number, k: number) { start(Math.round(k * 100)); for (const [b, w] of [[10, 26], [30, 21], [50, 14]] as P[]) line([[x - w * k, g - b * k], [x, g - (b + 30) * k], [x + w * k, g - b * k], [x - w * k, g - b * k]], 2, FAR, 0.8); line([[x, g], [x, g - 10 * k]], 3, FAR); }
+  function lamp(x: number, g: number) { start(91); line([[x, g], [x, g - 108], [x + 6, g - 118], [x + 18, g - 118]], 2.4, FAR); dot(x + 20, g - 112, 13, "rgba(255,217,138,.35)"); round(x + 20, g - 112, 6, 6, "#ffe9b8", 1.8); }
+
+  const SNOW = Array.from({ length: 60 }, (_, i) => ({ x: (i * 0.61803) % 1, y: (i * 0.7548) % 1, r: 1.4 + (i % 5) * 0.5, v: 26 + (i % 7) * 9, p: i }));
+  const wrap = (v: number, m: number) => ((v % m) + m) % m;
+
+  function backdrop(W: number, H: number, way: number, t: number, calm: boolean) {
+    const g = H - GROUND;
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    const w1 = Math.max(W + 420, 900); station(wrap(W * 0.66 - way * 0.12 + 220, w1) - 220, g);
+    const w2 = Math.max(W + 120, 760);
+    [[0, 1], [130, 0.8], [290, 1.15], [470, 0.9], [610, 1.05]].forEach(([o, k]) => pine(wrap(o - way * 0.3 + 60, w2) - 60, g, k));
+    const w3 = Math.max(W + 160, 620); for (const o of [60, 60 + w3 / 2]) lamp(wrap(o - way * 0.5 + 60, w3) - 60, g);
+    // 눈
+    for (const s of SNOW) { const tt = calm ? 0 : t; dot(wrap(s.x * (W + 40) - way * 0.25 + Math.sin(tt + s.p) * 10, W + 40) - 20, wrap(s.y * H + tt * s.v, H), s.r, CREAM); }
+    // 땅: 먹선 + 지나가는 잔금·눈 더미
+    start(5);
+    line(Array.from({ length: 9 }, (_, i) => [(W * i) / 8, g + 2] as P), 3.4, INK, 1.4);
+    for (let i = 0; i < 26; i++) { const x = wrap(i * 97 - way, 26 * 97) - 40; if (x > W + 40) continue; const y = g + 12 + ((i * 37) % 34); line(i % 4 ? [[x, y], [x + 8 + (i % 5) * 5, y]] : [[x, y], [x + 9, y - 5], [x + 20, y - 4], [x + 28, y]], i % 4 ? 2 : 2.2, i % 3 ? FAR : INK, 0.6); }
+  }
+
+  // ── 게임 한 장면 ──
+  function scene(r: Run, W: number, H: number, calm: boolean) {
+    boil = Math.floor(r.t * 7) % 3;
+    ctx.lineCap = ctx.lineJoin = "round";
+    backdrop(W, H, r.way, r.t, calm);
+    const g = H - GROUND, run = (r.way / 46) * Math.PI;
+    r.things.forEach((o, i) => at(o.x, g - o.y, () => thing(100 + i, o.kind), o.y > 0 ? o.y * 0.02 : o.hit ? -0.25 : 0));
+    const caught = r.mode === "caught", tied = caught && r.modeT > 0.75;
+    // 산타
+    if (tied) at(r.px + 92, g, () => santaTied(40, r.modeT - 0.75));
+    else if (r.mode !== "fail" || r.sx < W + 80) at(r.sx, g - r.sy, () => santa(40, r.mode === "ready" ? Math.sin(r.t * 3) * 0.3 + 0.8 : run + 1, r.sy > 0, r.mode === "run" && r.gap < 0.3));
+    // 직원
+    const x = caught ? r.px + Math.min(1, r.modeT / 0.45) * (tied ? 16 : 40) : r.px, down = r.mode === "fail";
+    if (!(r.hurt > 0 && r.mode === "run" && Math.floor(r.hurt * 12) % 2)) // 부딪히면 깜빡
+      at(x, g - r.y, () => staff(20, r.mode === "ready" ? 0 : tied ? r.t * 4 : run, tied ? "cheer" : r.y > 0 ? "air" : r.mode === "ready" || (down && r.speed === 0) ? "stand" : "run"), caught && !tied ? 0.35 : r.mode === "run" && r.y === 0 ? 0.07 : 0);
+    // 덮칠 때 먼지
+    if (caught && r.modeT > 0.25 && r.modeT < 1.15) {
+      const k = (r.modeT - 0.25) / 0.9; start(60);
+      for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.28, d = 20 + k * 46; ctx.globalAlpha = 1 - k * k; round(r.px + 78 + Math.cos(a) * d, g - 34 + Math.sin(a) * d * 0.7, 15 * (1 - k * 0.5), 13 * (1 - k * 0.5), CREAM, 2.4); }
+      ctx.globalAlpha = 1;
+    }
+    // 부딪힐 때 별
+    if (r.hurt > 1) { start(61); for (const [a, b] of [[16, -70], [30, -52], [22, -90]] as P[]) { line([[x + a - 5, g - r.y + b], [x + a + 5, g - r.y + b]], 2.4, GOLD); line([[x + a, g - r.y + b - 5], [x + a, g - r.y + b + 5]], 2.4, GOLD); } }
+    // 가운데 위: 남은 기회 = 머그컵
+    if (r.mode === "run") for (let i = 0; i < LIVES; i++) at(W / 2 + (i - (LIVES - 1) / 2) * 36, 34, () => { ctx.globalAlpha = i < r.lives ? 1 : 0.2; ctx.scale(0.72, 0.72); thing(200 + i, "mug"); ctx.globalAlpha = 1; });
+  }
+
+  // ── 룰렛 아래: 묶인 산타 + 뚜껑 열린 선물 상자 + 신난 직원 ── open = 상자가 열린 정도(0~1)
+  function after(t: number, W: number, H: number, open: number) {
+    boil = Math.floor(t * 7) % 3;
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.clearRect(0, 0, W, H);
+    const g = H - 16, c = W / 2;
+    start(6); line(Array.from({ length: 7 }, (_, i) => [c - 192 + (384 * i) / 6, g + 2] as P), 3.2, INK, 1.2);
+    at(c - 152, g - Math.abs(Math.sin(t * 4)) * 5, () => staff(20, t * 4, "cheer"));
+    at(c + 122, g, () => santaTied(40, t + 2));
+    at(c, g, () => {
+      start(30);
+      if (open > 0.4) for (const a of [-0.8, -0.4, 0, 0.4, 0.8]) line([[Math.sin(a) * 40, -54 - Math.cos(a) * 12], [Math.sin(a) * 66, -54 - Math.cos(a) * 30]], 2.6, GOLD);
+      poly([[-44, 0], [44, 0], [42, -52], [-42, -52]], RED); line([[0, 0], [0, -52]], 9, GOLD, 0.8);
+      at(-48 + open * 2, -52 + open * 2, () => { poly([[0, 0], [98, 0], [98, -14], [0, -14]], RED); line([[49, 0], [49, -14]], 9, GOLD, 0.6); for (const s of [-1, 1]) line([[49, -14], [49 + s * 16, -30], [49 + s * 24, -18], [49, -14]], 4, GOLD); }, -open * 2.2);
+    });
+  }
+
+  return { scene, after };
+}
