@@ -250,7 +250,7 @@ export const CATEGORIES: Category[] = [
         intro: "포도주를 증류해 오크통에 오랜 시간 숙성시킨 프랑스 코냑입니다. 바닐라와 오크, 은은한 카라멜 향이 부드럽게 이어지고, 목 넘김은 생각보다 편안합니다. 급하게 마시면 술이고, 천천히 마시면 헤네시입니다.",
         top: ["바닐라", "오크", "카라멜"],
         rows: [["도수", dose([[50, 40]], "40%")]], check: true,
-        poster: { v: "blank", bg: "#dcd7ce", fg: "#8f887d", accent: "" },
+        poster: { v: "label", bg: "#17110d", fg: "#c9a85a", accent: "#5a2a18", img: "/images/whisky/hennessy-vsop.webp?v=1" }, // 사진 = 2026-12-13 사장님 (병 옆 고양이 사진, 원본 art/whisky/src/hennessy-vsop.png)
       },
     ],
   },

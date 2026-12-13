@@ -225,7 +225,7 @@ export const WINE_MENU: Menu = {
           intro: "이탈리아 피에몬테 지역에서 만든 모스카토 와인입니다. 살구와 복숭아향으로 시작해서 꿀과 열대과일 맛으로 이어집니다. 술은 마시고 싶은데 무겁지는 않고 가볍게 드시고 싶다 하면 모스카토가 정답입니다.",
           top: ["살구", "복숭아", "꿀"],
           rows: [["도수", "6.5% · 750ml"]],
-          poster: GRAY,
+          poster: { v: "solid", bg: "#e9e2b8", fg: "#26301c", accent: "#c9a227", img: "/images/whisky/danti-moscato.webp?v=1" }, // 사진 = 2026-12-13 사장님 (선글라스 고양이 밈, 원본 art/whisky/src/danti-moscato.png)
         }),
       ],
     },
@@ -252,7 +252,7 @@ export const WINE_MENU: Menu = {
           intro: "뱅쇼는 많이 마셔봤는데 철자는 이렇게 쓰는지 처음 알았습니다. 머그컵에 따뜻하게 나갑니다. 춥거나 감기 걸렸을때 드시면 뭔가 몸이 풀리는 기분이 듭니다.",
           top: ["따뜻함", "레드 와인", "향신료"],
           rows: [],
-          poster: GRAY,
+          poster: { v: "solid", bg: "#5a1420", fg: "#f4e6d2", accent: "#e0b46a", img: "/images/whisky/vin-chaud.webp?v=1" }, // 사진 = 2026-12-13 사장님 (와인잔 속 고양이 밈, 원본 art/whisky/src/vin-chaud.png)
         }),
       ],
     },
