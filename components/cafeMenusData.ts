@@ -4,7 +4,7 @@
 // rows = 2026-12-07 사장님 "도수만 남기고 다 지우기" → 다 비움(INFO = 가격만), 술이 든 루멕 커피만 도수 줄. 그 전 재료·토핑·잔·카페인 줄 = art/backup_cafeMenusData.beforeDose.ts.txt
 // intro·price = 2026-12-07 사장님이 준 루멕 메뉴판 사진(12장) 그대로 (설명 문장은 사장님 말투 그대로 옮김, 티는 메뉴판 맛 키워드를 rows "노트" 에)
 //   메뉴판에 새로 있던 베이글과 크림치즈도 같은 날 넣음 (사진 없음 → 회색 칸)
-// 사진 = 가또 쇼콜라 · 뉴욕 치즈케이크 · 샤케라또 · 말차라떼 · 루멕 밀크티 · 피치우롱, 2026-12-03 + 루멕 라떼 · 아메리카노 · 크림치즈 스콘, 2026-12-06 + 레몬 에이드, 2026-12-07 + 루멕 커피, 2026-12-11 — 12-03 사장님 "정사각형으로 통일" → 정사각형으로 잘라 ?v=2, 세로 3:4 원본 = art/whisky/src_tall/ → 사진은 poster.img (그 전엔 회색 "사진 준비중" 칸)
+// 사진 = 가또 쇼콜라 · 뉴욕 치즈케이크 · 샤케라또 · 말차라떼 · 루멕 밀크티 · 피치우롱, 2026-12-03 + 루멕 라떼 · 아메리카노 · 크림치즈 스콘, 2026-12-06 + 레몬 에이드, 2026-12-07 + 루멕 커피, 2026-12-11 + 코코넛 커피 · 베이글과 크림치즈, 2026-12-12 + 모카 · 딥 초콜릿, 2026-12-13 — 12-03 사장님 "정사각형으로 통일" → 정사각형으로 잘라 ?v=2, 세로 3:4 원본 = art/whisky/src_tall/ → 사진은 poster.img (그 전엔 회색 "사진 준비중" 칸)
 // 영문 이름(en)은 메뉴판 영문 (메뉴판에 없던 건 Claude 가 붙임) → check: true (화면엔 안 나옴)
 import type { Menu, Poster, Whisky } from "./whiskyData";
 import { dose } from "./strength"; // 루멕 커피(제임슨) 도수 줄
@@ -35,7 +35,8 @@ export const COFFEE_MENU: Menu = {
           intro: "진한 아몬드 크림과 아몬드 우유 그리고 루멕의 에스프레소를 블렌딩하였습니다. 저는 견과류를 먹는건 좋아하지 않고 향을 좋아하는데, 물 마시듯 이것만 마셔요.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/rumeg-latte.webp?v=1" } }), // 사진 = 2026-12-06 사장님 (원본 art/whisky/src/rumeg-latte.jpg, 세로 원본 src_tall)
         item({ id: "coconut-coffee", price: 7000, name: "코코넛 커피", en: "COCONUT COFFEE", type: "시그니처 커피",
-          intro: "코코넛 가루와 연유 그리고 루멕의 에스프레소를 블렌딩 하였습니다. 마시는 순간 중림동이 베트남으로 변합니다." }),
+          intro: "코코넛 가루와 연유 그리고 루멕의 에스프레소를 블렌딩 하였습니다. 마시는 순간 중림동이 베트남으로 변합니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/coconut-coffee.webp?v=1" } }), // 사진 = 2026-12-12 사장님 (원본 art/whisky/src/coconut-coffee.jpg 정사각형, 세로 원본 src_tall)
         // 이름 = 메뉴판 "호지 라떼" (2026-12-07 사장님, 그 전 "호지 크림 라떼" — id 는 그대로)
         item({ id: "hoji-cream-latte", price: 7000, name: "호지 라떼", en: "HOJI LATTE", type: "시그니처 커피",
           intro: "호지는 일본의 녹차를 200도 안팎의 고온에서 덖어서(로스팅) 만든 차입니다. 찻잎을 볶는 과정에서 구수하고 달콤한 로스팅 향이 생성되며 목 넘김이 매우 부드럽고 깔끔합니다. 그걸로 라떼를 만들었으니 맛있습니다." }),
@@ -52,7 +53,8 @@ export const COFFEE_MENU: Menu = {
         item({ id: "vanilla-latte", price: 6500, name: "바닐라 라떼", en: "VANILLA LATTE", type: "커피",
           intro: "커피는 먹고 싶은데, 아아는 아침에 드셨을때 드세요. 맛있게 달아요." }),
         item({ id: "mocha", price: 6500, name: "모카", en: "MOCHA", type: "커피",
-          intro: "커피랑 초콜릿을 먹고 싶다. 근데 한번에. 그럴때 드세요. 실제로 밀크 초콜릿과 모카 파우더를 에스프레소 샷에 녹여서 만듭니다." }),
+          intro: "커피랑 초콜릿을 먹고 싶다. 근데 한번에. 그럴때 드세요. 실제로 밀크 초콜릿과 모카 파우더를 에스프레소 샷에 녹여서 만듭니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/mocha.webp?v=1" } }), // 사진 = 2026-12-13 사장님 (원본 art/whisky/src/mocha.jpg 정사각형, 세로 원본 src_tall)
         item({ id: "shakerato", price: 6500, name: "샤케라또", en: "SHAKERATO", type: "커피",
           intro: "루멕의 에스프레소와 헤이즐넛 시럽, 그리고 얼음이 들어가며 쉐이커로 제조합니다. 커피 메뉴중 만드는데 제일 체력 소모가 큰 메뉴입니다. 편하게 시키세요.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/shakerato.webp?v=2" } }), // 사진 = 2026-12-03 사장님 (원본 art/whisky/src/shakerato.jpg)
@@ -74,7 +76,8 @@ export const DRINK_TEA_MENU: Menu = {
           intro: "시그니처로 밀고 있는건 아닌데, 시그니처 처럼 판매되고 있는 메뉴입니다.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/matcha-latte.webp?v=2" } }), // 사진 = 2026-12-03 사장님 (원본 art/whisky/src/matcha-latte.jpg)
         item({ id: "deep-chocolate", price: 6500, name: "딥 초콜릿", en: "DEEP CHOCOLATE", type: "음료",
-          intro: "모카에서 에스프레소를 빼고 밀크 초콜릿과 우유를 더 넣었습니다." }),
+          intro: "모카에서 에스프레소를 빼고 밀크 초콜릿과 우유를 더 넣었습니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/deep-chocolate.webp?v=1" } }), // 사진 = 2026-12-13 사장님 (원본 art/whisky/src/deep-chocolate.jpg 정사각형, 세로 원본 src_tall)
         item({ id: "lemonade", price: 6500, name: "레몬 에이드", en: "LEMONADE", type: "음료",
           intro: "속이 답답하거나 단게 땡길때 드세요. 물론 안그럴때 드시는게 제일 좋긴 합니다.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/lemonade.webp?v=1" } }), // 사진 = 2026-12-07 사장님 (원본 art/whisky/src/lemonade.jpg 정사각형, 세로 원본 src_tall)
@@ -127,7 +130,8 @@ export const DESSERT_MENU: Menu = {
           intro: "루멕의 블렌디드 에스프레소와 바닐라 아이스크림을 베이스로 사용합니다." }),
         // 2026-12-07 메뉴판에 있어서 새로 넣음 (사진 없음 → 회색 칸)
         item({ id: "bagel-cream-cheese", price: 5000, name: "베이글과 크림치즈", en: "BAGEL & CREAM CHEESE", type: "디저트",
-          intro: "베이글과 크림치즈 입니다. 혼자 드시기 좋습니다. 이 또한 따뜻하게 내어드립니다." }),
+          intro: "베이글과 크림치즈 입니다. 혼자 드시기 좋습니다. 이 또한 따뜻하게 내어드립니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/bagel-cream-cheese.webp?v=1" } }), // 사진 = 2026-12-12 사장님 (원본 art/whisky/src/bagel-cream-cheese.jpg 정사각형, 세로 원본 src_tall)
       ],
     },
   ],
