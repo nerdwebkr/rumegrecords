@@ -17,6 +17,7 @@ export const POSTER_SIZE: Record<string, [number, number]> = {
   "danti-moscato": [735, 693],
   "deep-chocolate": [1000, 1000],
   "dewars-12": [447, 447],
+  "dutch-coffee": [1000, 1000],
   "espresso-martini": [600, 600],
   "faliero-appassimento": [447, 447],
   "gateau-chocolat": [1000, 1000],
