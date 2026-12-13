@@ -20,8 +20,8 @@
 - Cloudflare Workers via @opennextjs/cloudflare, `npm run deploy`(wrangler login 먼저). 무료·상업용 OK·콜드스타트 없음. Vercel Hobby는 비상업용 약관이라 안 씀.
 - 주소: https://rumegrecords.com (+ www, 2026-12-01 가비아 도메인 → 네임서버 Cloudflare, wrangler.jsonc `routes` custom_domain) · 예전 workers.dev 주소는 끔(`workers_dev: false`, 2026-12-01) (Worker 이름 `rumeg`)
 - ⚠ 여기서 바로 하면 `.open-next/assets` 가 잠겨 EPERM → OneDrive 밖 임시 폴더에 robocopy(`/XD .open-next .next .git art .wrangler`)해서 거기서 `npm run deploy` (그 폴더 node_modules 가 윈도우 임시 정리로 깨지면 "Cannot find module" → 그 폴더에서만 node_modules 지우고 `npm ci`, 2026-12-05)
-- 마지막 배포 = 2026-12-13 `c0afb03f-733d-4e34-ab47-75a7ec0e3845` (모카·딥 초콜릿 사진) (예전 것 = docs/history.md)
-- 사이트만 그때로 되돌리기: `npx wrangler rollback c0afb03f-733d-4e34-ab47-75a7ec0e3845 --name rumeg` (그 직전 = 3f26cda3-809a-49d7-8bd0-5a627b6dd752)
+- 마지막 배포 = 2026-12-13 `aadcb90b-c13f-4523-af21-380b93bfe2d2` (허니 유자·로얄 캐모마일 사진) (예전 것 = docs/history.md)
+- 사이트만 그때로 되돌리기: `npx wrangler rollback aadcb90b-c13f-4523-af21-380b93bfe2d2 --name rumeg` (그 직전 = c0afb03f-733d-4e34-ab47-75a7ec0e3845)
 
 ## 꼭 지킬 규칙
 - 새 전체 화면 = page.tsx `SCREEN_HASH` · `app/layout.tsx` 첫 스크립트 · `globals.css` `data-screen` 세 곳 맞추기. 안쪽 단계가 있으면 `lib/nav.ts`(뒤로가기)·`lib/keep.ts`(새로고침) 방식으로

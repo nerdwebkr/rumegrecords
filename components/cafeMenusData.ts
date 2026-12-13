@@ -4,7 +4,7 @@
 // rows = 2026-12-07 사장님 "도수만 남기고 다 지우기" → 다 비움(INFO = 가격만), 술이 든 루멕 커피만 도수 줄. 그 전 재료·토핑·잔·카페인 줄 = art/backup_cafeMenusData.beforeDose.ts.txt
 // intro·price = 2026-12-07 사장님이 준 루멕 메뉴판 사진(12장) 그대로 (설명 문장은 사장님 말투 그대로 옮김, 티는 메뉴판 맛 키워드를 rows "노트" 에)
 //   메뉴판에 새로 있던 베이글과 크림치즈도 같은 날 넣음 (사진 없음 → 회색 칸)
-// 사진 = 가또 쇼콜라 · 뉴욕 치즈케이크 · 샤케라또 · 말차라떼 · 루멕 밀크티 · 피치우롱, 2026-12-03 + 루멕 라떼 · 아메리카노 · 크림치즈 스콘, 2026-12-06 + 레몬 에이드, 2026-12-07 + 루멕 커피, 2026-12-11 + 코코넛 커피 · 베이글과 크림치즈, 2026-12-12 + 모카 · 딥 초콜릿, 2026-12-13 — 12-03 사장님 "정사각형으로 통일" → 정사각형으로 잘라 ?v=2, 세로 3:4 원본 = art/whisky/src_tall/ → 사진은 poster.img (그 전엔 회색 "사진 준비중" 칸)
+// 사진 = 가또 쇼콜라 · 뉴욕 치즈케이크 · 샤케라또 · 말차라떼 · 루멕 밀크티 · 피치우롱, 2026-12-03 + 루멕 라떼 · 아메리카노 · 크림치즈 스콘, 2026-12-06 + 레몬 에이드, 2026-12-07 + 루멕 커피, 2026-12-11 + 코코넛 커피 · 베이글과 크림치즈, 2026-12-12 + 모카 · 딥 초콜릿 · 허니 유자 · 로얄 캐모마일, 2026-12-13 — 12-03 사장님 "정사각형으로 통일" → 정사각형으로 잘라 ?v=2, 세로 3:4 원본 = art/whisky/src_tall/ → 사진은 poster.img (그 전엔 회색 "사진 준비중" 칸)
 // 영문 이름(en)은 메뉴판 영문 (메뉴판에 없던 건 Claude 가 붙임) → check: true (화면엔 안 나옴)
 import type { Menu, Poster, Whisky } from "./whiskyData";
 import { dose } from "./strength"; // 루멕 커피(제임슨) 도수 줄
@@ -90,13 +90,15 @@ export const DRINK_TEA_MENU: Menu = {
           intro: "이것저것 무언가가 꽤 많이 들어갑니다. 맛있습니다.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/rumeg-milk-tea.webp?v=2" } }), // 사진 = 2026-12-03 사장님 (원본 art/whisky/src/rumeg-milk-tea.jpg)
         item({ id: "honey-yuja", price: 6500, name: "허니 유자", en: "HONEY YUJA", type: "티",
-          intro: "국내산 유자(고흥, 거제)와 꿀로 만든 유자차입니다." }),
+          intro: "국내산 유자(고흥, 거제)와 꿀로 만든 유자차입니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/honey-yuja.webp?v=1" } }), // 사진 = 2026-12-13 사장님 (원본 art/whisky/src/honey-yuja.jpg 정사각형, 세로 원본 src_tall)
         item({ id: "serenity", price: 6000, name: "세레니티", en: "SERENITY", type: "티",
           intro: "캐모마일, 페퍼민트, 레몬그라스, 루이보스, 바닐라를 블렌딩하여 독특한 맛과 향이 특징인 허브차입니다." }),
         item({ id: "rooibos-bilberry", price: 6000, name: "루이보스 빌베리", en: "ROOIBOS BILBERRY", type: "티",
           intro: "루이보스에 블랙베리와 빌베리원두가 블렌딩되어 달콤한 베리와 루이보스의 조화를 느낄 수 있는 허브차입니다." }),
         item({ id: "royal-chamomile", price: 6500, name: "로얄 캐모마일", en: "ROYAL CHAMOMILE", type: "티",
-          intro: "신선한 프리미엄 캐모마일 꽃과 마음을 편안하게 해주는 향긋한 사과향이 특징인 허브차입니다." }),
+          intro: "신선한 프리미엄 캐모마일 꽃과 마음을 편안하게 해주는 향긋한 사과향이 특징인 허브차입니다.",
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/royal-chamomile.webp?v=1" } }), // 사진 = 2026-12-13 사장님 (원본 art/whisky/src/royal-chamomile.jpg 정사각형, 세로 원본 src_tall)
         item({ id: "peach-oolong", price: 6500, name: "피치우롱", en: "PEACH OOLONG", type: "티",
           intro: "천연 복숭아 오일에 최고급 포모사 우롱 찻잎과 마리골드 꽃잎을 블렌딩한 우롱차입니다.",
           poster: { ...GRAY, v: "classic", img: "/images/whisky/peach-oolong.webp?v=2" } }), // 사진 = 2026-12-03 사장님 (원본 art/whisky/src/peach-oolong.jpg)
