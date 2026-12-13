@@ -22,15 +22,15 @@ import styles from "./StaffIntro.module.css";
 type Staff = { no: string; photo: string; job: string; level: string; hp: string; about: string[] };
 
 const STAFF: Staff[] = [
-  { no: "1호기", photo: "/images/staff/1.webp?v=7", job: "디자이너", level: "34", hp: "1/20000",
+  { no: "1호기", photo: "/images/staff/1.webp?v=8", job: "디자이너", level: "34", hp: "1/20000",
     about: ["본업은 의류 노동자", "일 중독", "카라멜 메이플콘과 짱구(과자) 중독"] },
-  { no: "2호기", photo: "/images/staff/2.webp?v=7", job: "연예인", level: "27", hp: "9303/20000",
+  { no: "2호기", photo: "/images/staff/2.webp?v=8", job: "연예인", level: "27", hp: "9303/20000",
     about: ["제자리 멀리뛰기 3m (기분 좋으면 직접 보여드립니다)", "심폐 소생술 자격증(BLS) 보유", "의정부에서 출퇴근"] },
-  { no: "3호기", photo: "/images/staff/3.webp?v=7", job: "웹 개발자", level: "29", hp: "5842/20000",
+  { no: "3호기", photo: "/images/staff/3.webp?v=8", job: "웹 개발자", level: "29", hp: "5842/20000",
     about: ["루멕 멤버중 유일하게 짝이 있음", "자동차 제조 가능 (실제로 기아에서 자동차를 만들었습니다)", "손님으로 왔다가 일하게 됨"] },
-  { no: "4호기", photo: "/images/staff/4.webp?v=7", job: "과일장사꾼", level: "24", hp: "14303/20000",
+  { no: "4호기", photo: "/images/staff/4.webp?v=8", job: "과일장사꾼", level: "24", hp: "14303/20000",
     about: ["루멕의 홍일점", "그리고 유일한 F", "빈티지 의류 애호가"] },
-  { no: "5호기", photo: "/images/staff/5.webp?v=7", job: "미성년자", level: "19", hp: "19999/20000", // 2026-12-04 사장님 "5호기까지"
+  { no: "5호기", photo: "/images/staff/5.webp?v=8", job: "미성년자", level: "19", hp: "19999/20000", // 2026-12-04 사장님 "5호기까지"
     about: ["막내", "튜토리얼 중", "파키스탄 출신, 겨울 방학부터는 청주에서 출퇴근"] },
 ];
 

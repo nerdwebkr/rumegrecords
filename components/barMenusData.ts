@@ -75,7 +75,7 @@ export const COCKTAIL_MENU: Menu = {
           intro: "Hennessy, Black Tea, Milk",
           top: ["코냑", "홍차", "밀크"],
           rows: [],
-          poster: GRAY,
+          poster: { v: "solid", bg: "#2a2420", fg: "#f1e6d2", accent: "#e0a23a", img: "/images/whisky/lee-dongjun.webp?v=1" }, // 사진 = 2026-12-13 사장님 (기타 든 사람 필름 사진, 원본 art/whisky/src/lee-dongjun.png)
         }),
       ],
     },

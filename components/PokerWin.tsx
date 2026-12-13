@@ -16,7 +16,7 @@ import styles from "./PokerWin.module.css";
 //   원래 게임의 캐릭터·그림(별·버섯·카지노 배경)은 쓰지 않고 배치와 규칙만 같게, 그림은 루멕 사진으로 (Claude)
 // 카드 사진 = 직원 소개 사진 public/images/staff/1~5.webp (2026-12-04 사장님 "직원정보 사진으로", StaffIntro.tsx 와 같은 ?v)
 // 호스트 = public/images/poker/host.webp (만드는 법 art/poker/cards.js, 바꾸면 HOST_V 올리기)
-const STAFF_V = 7, HOST_V = 1;
+const STAFF_V = 8, HOST_V = 1; // 8 = 2026-12-13 5호기 사진 바꿈 (StaffIntro.tsx 와 같은 숫자)
 const card = (c: number) => `/images/staff/${c + 1}.webp?v=${STAFF_V}`;
 const HOST = `/images/poker/host.webp?v=${HOST_V}`;
 const KINDS = 5, EACH = 6;           // 그림 5가지(1~5호기) × 6장 = 30장
