@@ -8,6 +8,7 @@ export const POSTER_SIZE: Record<string, [number, number]> = {
   "balvenie-12": [494, 619],
   "baron-de-valls": [455, 439],
   "baron-de-valls-blanco": [399, 500],
+  "bread-bacon": [750, 1000],
   "bunnahabhain-12": [404, 393],
   "campari-tonic": [466, 429],
   "clos-du-gaimont-vouvray": [255, 198],

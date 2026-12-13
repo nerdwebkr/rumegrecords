@@ -7,7 +7,7 @@
 // 영문 이름(en)은 포스터 큰 글씨용. 사람 이름 칵테일(김명진·이수민·이동준)은 메뉴판 영문 그대로 (2026-12-07)
 // 포스터 = Claude가 그린 디자인 (whiskyData.ts 맨 위 설명 참고). 그림 주면 poster.img
 // ★ 2026-12-07 사장님이 준 루멕 메뉴판 사진(12장)으로: intro = 메뉴판 설명 그대로(사장님 말투) · price/bottle = 메뉴판 가격
-//   메뉴판에 있는데 사이트에 없던 것 새로 넣음 = 이동준(멤버스 시그니처) · 뱅쇼 · 단티 모스카토 스푸만테 · 헤네시 V.S.O.P(코냑) · 잠봉과 아미카 칩 · 빵과 베이컨 (사진 없음 → 회색 "사진 준비중" 칸)
+//   메뉴판에 있는데 사이트에 없던 것 새로 넣음 = 이동준(멤버스 시그니처) · 뱅쇼 · 단티 모스카토 스푸만테 · 헤네시 V.S.O.P(코냑) · 잠봉과 아미카 칩 · 빵과 베이컨 (빵과 베이컨 사진 = 2026-12-13)
 import type { Menu, Poster, Whisky } from "./whiskyData";
 import { dose } from "./strength"; // INFO 도수 줄 = 점 5개 + 소주 몇 잔 (2026-12-07)
 
@@ -316,7 +316,8 @@ export const BITES_MENU: Menu = {
           rows: [], poster: GRAY }), // 2026-12-07 메뉴판 (그 전 크라카우어 소시지)
         drink({ id: "bread-bacon", price: 9000, name: "빵과 베이컨", en: "BREAD & BACON", type: "스몰 바이트",
           intro: "처음 루멕을 오픈했을때 시작했다가 주문이 많이 들어와 만들기 힘들어서 없애버린 메뉴입니다. 말 그대로 빵과 베이컨 입니다. 샌드위치라 생각하시면 좋습니다. 단출합니다.", top: [],
-          rows: [], poster: GRAY }),
+          rows: [],
+          poster: { ...GRAY, v: "classic", img: "/images/whisky/bread-bacon.webp?v=1" } }), // 사진 = 2026-12-13 사장님 (원본 art/whisky/src/bread-bacon.jpg)
       ],
     },
   ],
