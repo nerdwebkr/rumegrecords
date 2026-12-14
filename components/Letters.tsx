@@ -21,7 +21,8 @@ const BOARD_W = 779, BOARD_H = 715;
 
 // booth = 누르면 루멕 도감이 열리는 칸 (그림은 도감 표지)
 // page = 몇 쪽 벽에 붙는지 (안 적으면 1쪽). 2026-12-14 사장님 "편지도 1, 2, 3 이렇게 페이지 추가" — 1쪽이 꽉 차서 새 편지는 2쪽부터 (그 전 = 한 쪽, art/letters/Letters.one_page.tsx.backup.txt)
-type Item = { id: string; x: number; y: number; w: number; h: number; r: number; alt: string; env?: [number, number, string]; booth?: string; page?: number };
+// v = 그림 파일을 같은 이름으로 바꿨을 때 올리는 번호 (주소 뒤 ?v=, 브라우저가 옛 그림을 기억해서. 2026-12-14~)
+type Item = { id: string; x: number; y: number; w: number; h: number; r: number; alt: string; env?: [number, number, string]; booth?: string; page?: number; v?: number };
 const LETTERS: Item[] = [
   { id: "15", x: 6,   y: 6,   w: 190, h: 181, r: -0.4, alt: "백조가 있는 호수 사진" },
   { id: "08", x: 201, y: 6,   w: 74,  h: 108, r: 0.4,  alt: "오늘 연차를 내고 광주에 사는 친구를", env: [112, 119, "bag_peach"] },
@@ -49,9 +50,10 @@ const LETTERS: Item[] = [
   { id: "10", x: 273, y: 594, w: 148, h: 100, r: -0.8, alt: "Dear Rumug — 핀란드·이탈리아 손님", env: [165, 115, "eucalyptus"] },
   { id: "06", x: 443, y: 570, w: 78,  h: 65,  r: -0.4, alt: "어쩌다 들리게 된 사람입니다", env: [112, 111, "bag_red"] },
   // ── 2쪽 (2026-12-14~) ── 지금은 두 장을 5mm 틈으로 나란히 벽 가운데(27 왼쪽 · 26 오른쪽, 26은 27 높이 가운데). 더 붙으면 1쪽처럼 5mm 틈으로 채우기
-  //   27 = 사장님 "가로 사진인데 좀 크게" → 실제보다 크게 330mm (그 전 = 26 한 장만 x 340 · y 284)
-  { id: "27", x: 172, y: 234, w: 330, h: 247, r: -0.3, alt: "손님이 펜으로 그린 루멕 바 안쪽 (2026.12.14)", page: 2 },
-  { id: "26", x: 507, y: 284, w: 100, h: 147, r: 0.4,  alt: "손님이 연필로 그린 카운터 뒤 사장님 (2026.12.14)", page: 2 },
+  //   27 = 사장님 "가로 사진인데 좀 크게" → 실제보다 크게. 같은 날 "너무 어두운 것 같아" → 밝은 사진으로 바꿈(v 2) + "사이즈 살짝 줄여" 330×247 → 290×218
+  //   (그 전 = 27 x 172 · y 234 · 330×247, 26 x 507 · y 284 / 그 전 = 26 한 장만 x 340 · y 284)
+  { id: "27", x: 192, y: 249, w: 290, h: 218, r: -0.3, alt: "손님이 펜으로 그린 루멕 바 안쪽 (2026.12.14)", page: 2, v: 2 },
+  { id: "26", x: 487, y: 284, w: 100, h: 147, r: 0.4,  alt: "손님이 연필로 그린 카운터 뒤 사장님 (2026.12.14)", page: 2 },
 ];
 const PAGES = Math.max(...LETTERS.map((l) => l.page ?? 1)); // 쪽 수 (편지에 적힌 가장 큰 쪽)
 const envSrc = (name: string) => `/images/envelopes/${name}.webp`;
@@ -257,7 +259,7 @@ export default function Letters({ onClose }: { onClose: () => void }) {
                   visibility: opening?.item.id === l.id ? "hidden" : undefined, // 여는 동안 벽에서 떼어 낸 것처럼
                 }}
               >
-                <img src={l.booth ?? (l.env ? envSmall(l.env[2]) : `/images/letters/s/${l.id}.webp`)} alt={l.env ? "" : l.alt} draggable={false} loading="lazy" />
+                <img src={l.booth ?? (l.env ? envSmall(l.env[2]) : `/images/letters/s/${l.id}.webp${l.v ? `?v=${l.v}` : ""}`)} alt={l.env ? "" : l.alt} draggable={false} loading="lazy" />
               </button>
             );
           })}
@@ -283,7 +285,7 @@ export default function Letters({ onClose }: { onClose: () => void }) {
       {zoom && (
         <div className={shared.zoomBg} onClick={closeZoom}>
           {/* 고화질 그림(letters/big). 화면 안에 들어오는 가장 큰 크기 = 폭 94vw 와 높이 88vh 중 먼저 닿는 쪽 */}
-          <img className={styles.zoomImg} src={`/images/letters/big/${zoom.id}.webp`} alt={zoom.alt}
+          <img className={styles.zoomImg} src={`/images/letters/big/${zoom.id}.webp${zoom.v ? `?v=${zoom.v}` : ""}`} alt={zoom.alt}
             style={{ width: window.innerWidth <= 700 ? `min(78vw, ${(70 * zoom.w) / zoom.h}vh)` : `min(94vw, ${(88 * zoom.w) / zoom.h}vh)`, aspectRatio: `${zoom.w} / ${zoom.h}` }} /* 폰은 작게 (2026-12-02 "너무 꽉 차게", 그 전 94vw · 88vh) */
             /> {/* 그림을 다시 눌러도 닫힘 (누르면 바탕으로 전해져 closeZoom, 2026-12-02 사장님 "사진을 다시 누르면 접어지게". 그 전 = 그림은 눌러도 안 닫힘) */}
           <button type="button" className={shared.zoomClose} onClick={(e) => { e.stopPropagation(); closeZoom(); }} aria-label="닫기">✕</button>
