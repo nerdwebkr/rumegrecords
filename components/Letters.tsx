@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { kept } from "@/lib/keep";
-import { depth, goBack, goOut, push, travel, usePop } from "@/lib/nav";
+import { depth, goBack, goOut, push, swap, travel, usePop } from "@/lib/nav";
 import shared from "./PhotoBooth.module.css";
 import styles from "./Letters.module.css";
 const PhotoBooth = dynamic(() => import("./PhotoBooth"), { ssr: false }); // 루멕 도감·카메라 (누를 때만 받음)
@@ -20,7 +20,8 @@ const PhotoBooth = dynamic(() => import("./PhotoBooth"), { ssr: false }); // 루
 const BOARD_W = 779, BOARD_H = 715;
 
 // booth = 누르면 루멕 도감이 열리는 칸 (그림은 도감 표지)
-type Item = { id: string; x: number; y: number; w: number; h: number; r: number; alt: string; env?: [number, number, string]; booth?: string };
+// page = 몇 쪽 벽에 붙는지 (안 적으면 1쪽). 2026-12-14 사장님 "편지도 1, 2, 3 이렇게 페이지 추가" — 1쪽이 꽉 차서 새 편지는 2쪽부터 (그 전 = 한 쪽, art/letters/Letters.one_page.tsx.backup.txt)
+type Item = { id: string; x: number; y: number; w: number; h: number; r: number; alt: string; env?: [number, number, string]; booth?: string; page?: number };
 const LETTERS: Item[] = [
   { id: "15", x: 6,   y: 6,   w: 190, h: 181, r: -0.4, alt: "백조가 있는 호수 사진" },
   { id: "08", x: 201, y: 6,   w: 74,  h: 108, r: 0.4,  alt: "오늘 연차를 내고 광주에 사는 친구를", env: [112, 119, "bag_peach"] },
@@ -47,8 +48,10 @@ const LETTERS: Item[] = [
   { id: "22", x: 173, y: 570, w: 95,  h: 135, r: -0.9, alt: "꽃병 펜 그림 @j_agatha_art" },
   { id: "10", x: 273, y: 594, w: 148, h: 100, r: -0.8, alt: "Dear Rumug — 핀란드·이탈리아 손님", env: [165, 115, "eucalyptus"] },
   { id: "06", x: 443, y: 570, w: 78,  h: 65,  r: -0.4, alt: "어쩌다 들리게 된 사람입니다", env: [112, 111, "bag_red"] },
+  // ── 2쪽 (2026-12-14~) ── 지금은 한 장이라 벽 가운데. 더 붙으면 1쪽처럼 5mm 틈으로 채우기
+  { id: "26", x: 340, y: 284, w: 100, h: 147, r: 0.4,  alt: "손님이 연필로 그린 카운터 뒤 사장님 (2026.12.14)", page: 2 },
 ];
-
+const PAGES = Math.max(...LETTERS.map((l) => l.page ?? 1)); // 쪽 수 (편지에 적힌 가장 큰 쪽)
 const envSrc = (name: string) => `/images/envelopes/${name}.webp`;
 const envSmall = (name: string) => `/images/envelopes/s/${name}.webp`; // 벽에 붙은 봉투 = 절반 크기 (art/letters/thumbs.js, 2026-11-29 최적화)
 
@@ -147,6 +150,9 @@ export default function Letters({ onClose }: { onClose: () => void }) {
   const closeBooth = () => { const base = history.state?.boothBase; travel(typeof base === "number" ? -(depth() - base) : -1); };
   const [zoom, setZoom] = useState<Item | null>(() => LETTERS.find((l) => !l.env && l.id === kept("letterOpen")) ?? null); // 크게 보는 그림 (null = 안 봄)
   const [opening, setOpening] = useState<{ item: Item; from: { cx: number; cy: number; w: number } } | null>(null); // 여는 봉투
+  // 보고 있는 쪽 (2026-12-14). 지금 칸 메모(letterPage)에 적어 둠 → 새로고침해도 그 쪽. 쪽 넘기기는 뒤로가기 칸을 안 쌓음(← = 편지 창 닫기 그대로)
+  const [page, setPage] = useState(() => kept<number>("letterPage") ?? 1);
+  const goPage = (n: number) => { if (n !== page && swap({ letterPage: n })) setPage(n); };
 
   const boardRef = useRef<HTMLDivElement>(null);
   // 편지·그림 열기 = 뒤로가기 기록 한 칸 (lib/nav.ts)
@@ -162,12 +168,14 @@ export default function Letters({ onClose }: { onClose: () => void }) {
   }
   // 새로고침·앞으로가기: 열려 있던 봉투를 다시 엶
   function reopen() {
-    const i = LETTERS.findIndex((l) => l.env && l.id === history.state?.letterOpen), el = boardRef.current?.children[i] as HTMLElement | undefined;
-    if (el) start(LETTERS[i], el);
+    const l = LETTERS.find((l) => l.env && l.id === history.state?.letterOpen);
+    const el = l && boardRef.current?.querySelector<HTMLElement>(`[data-letter="${l.id}"]`); // 지금 쪽 벽에 붙은 봉투 (쪽이 생겨서 순서 말고 이름으로 찾음, 2026-12-14)
+    if (l && el) start(l, el);
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(reopen, []);
   usePop(() => {
+    setPage(history.state?.letterPage ?? 1);
     setBooth(!!history.state?.letterBooth);
     const id = history.state?.letterOpen;
     setZoom(LETTERS.find((l) => !l.env && l.id === id) ?? null);
@@ -228,11 +236,12 @@ export default function Letters({ onClose }: { onClose: () => void }) {
         {/* 편지 벽 위 작은 안내 문구 (2026-11-10 사장님 요청, 2026-12-03 영어 + 아래 화살표로 — 그 전 "봉투를 클릭하세요") */}
         <p className={styles.hint}>click the letters ↓</p>
         <div ref={boardRef} className={styles.board} style={{ aspectRatio: `${BOARD_W} / ${BOARD_H}` }}>
-          {LETTERS.map((l) => {
+          {LETTERS.filter((l) => (l.page ?? 1) === page).map((l) => { /* 지금 쪽에 붙은 것만 */
             const [w, h] = l.env ?? [l.w, l.h]; // 편지는 봉투 크기로 붙음
             return (
               <button
                 key={l.id}
+                data-letter={l.id}
                 type="button"
                 className={`${styles.letter} ${l.env ? styles.envelope : ""} ${l.booth ? styles.notebook : ""}`}
                 onClick={(e) => (l.booth ? onBooth() : pick(l, e.currentTarget))}
@@ -251,6 +260,15 @@ export default function Letters({ onClose }: { onClose: () => void }) {
             );
           })}
         </div>
+        {/* 쪽 넘기기 (2026-12-14 사장님 "편지도 1, 2, 3 이렇게 페이지 추가"): 벽 아래 여백에 작은 숫자. 지금 쪽 = 밝게 + 밑줄 */}
+        {PAGES > 1 && (
+          <nav className={styles.pages} aria-label="편지 쪽">
+            {Array.from({ length: PAGES }, (_, i) => i + 1).map((n) => (
+              <button key={n} type="button" className={n === page ? styles.pageOn : ""} onClick={() => goPage(n)}
+                aria-label={`${n}쪽`} aria-current={n === page ? "page" : undefined}>{n}</button>
+            ))}
+          </nav>
+        )}
       </div>
 
       {/* 루멕 도감·카메라 (편지 벽 위에 덮음). ← 로 닫으면 편지 벽 */}

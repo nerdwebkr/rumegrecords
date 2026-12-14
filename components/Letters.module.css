@@ -33,6 +33,15 @@
   position: relative; margin: 64px auto 0;
   width: min(calc(100vw - 104px), calc((94svh - 118px) * 779 / 715), 430px); /* 2026-12-02 "살짝 줄여" 480 → 430px · 폰 화면 폭 - 72 → - 104 */ /* 2026-12-02 사장님 "크기를 줄여줘" 900 → 480px.  779/715 = Letters.tsx BOARD_W/BOARD_H. 창 안이라 창 여백만큼 작게 (2026-12-02, 그 전 88vw · 100svh - 104px · 1100px) */
 }
+/* 쪽 넘기기 숫자 (2026-12-14 사장님 "편지도 1, 2, 3 이렇게"): 창 아래 여백(30px) 안에 → 창 크기는 그대로. 안내 문구처럼 밝은 글씨 + 그림자, 지금 쪽 = 진하게 + 밑줄 */
+.pages { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 4px; }
+.pages button {
+  min-width: 22px; height: 22px; padding: 0 4px; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: 12px; letter-spacing: .04em; color: #f4f1ea; opacity: .55;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+}
+.pages button:hover, .pages button:focus-visible { opacity: .9; outline: none; }
+.pages .pageOn { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
 @keyframes winUp { from { transform: translateY(14px) scale(.96); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .room, .roomWin, .hint, .notebook img { animation: none; } }
 
