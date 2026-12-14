@@ -18,5 +18,5 @@
 - 봉투 누르면 `OpenLetter` 연출(사진이라 뚜껑은 안 움직임): 0 벽 자리 → 1 화면 가운데로 커짐 → 2 봉투가 살짝 흔들리고 편지가 봉투 뒤에서 위로 빠져나옴 → 3 편지 화면 가득 + 봉투는 아래로 사라짐. 닫으면(바탕·✕·Esc) 거꾸로 3→0 후 벽에 다시 붙음. 단계 시간 `DUR`.
 
 옛 방식·해 봤다가 뺀 것 = `docs/history.md`
-- 벽에 붙는 편지 그림·봉투 = `public/images/letters/s/`·`envelopes/s/`(절반 크기, `node art/letters/thumbs.js`, 2026-11-29 최적화). 크게 보기 = `letters/big/`. 편지 그림을 새로 만들면 extract.js 다음에 thumbs.js 도.
+- 벽에 붙는 편지 그림·봉투 = `public/images/letters/s/`·`envelopes/s/`(반의반 크기 — 2026-12-14 최적화, 벽이 창 안 430px 로 작아져서 1.5px/mm 면 충분 · 그 전 절반, `node art/letters/thumbs.js`, 2026-11-29 최적화). 크게 보기 = `letters/big/`. 편지 그림을 새로 만들면 extract.js 다음에 thumbs.js 도.
 - **폰(700px 이하)에서 봉투 열기·그림 크게 보기 = 작게** (2026-12-02 사장님 "휴대폰에서 너무 꽉 차게 떠"): 다 나온 편지·크게 보는 그림 = 화면 폭 78% · 높이 70% 안(그 전 94% · 88%), 가운데 온 봉투 = 폭 66%(그 전 82%) — Letters.tsx `OpenLetter` 의 `narrow` · 크게 보기 `zoomImg` 폭. 컴퓨터는 그대로. 그 전 코드 = `art/letters/Letters.open_big.tsx.backup.txt`

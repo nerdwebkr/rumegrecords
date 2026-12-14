@@ -59,7 +59,7 @@ export const COCKTAIL_MENU: Menu = {
           top: ["베일리스", "호지차", "크림"],
           rows: [["도수", dose([[45, 17]])]], // 2026-12-07 메뉴판 (그 전 "베일리스 밀크 · 호지 크림")
           // 사장님이 준 사진 (2026-11-27, 원본 art/whisky/src/kim-myungjin.png): 책장 앞에서 책 들고 브이 하는 사람 (이름의 주인공으로 보임 — 본인 동의 확인)
-          poster: { v: "solid", bg: "#7a5a3e", fg: "#f4ead9", accent: "#f4ead9", img: "/images/whisky/kim-myungjin.webp" },
+          poster: { v: "solid", bg: "#7a5a3e", fg: "#f4ead9", accent: "#f4ead9", img: "/images/whisky/kim-myungjin.webp?v=1" }, // 2026-12-14 위 책장 20% · 아래 7% 잘라서 이수민·이동준보다 조금 낮게 (art/whisky/posters.js CROP), 같은 이름이라 ?v=1
         }),
         drink({
           id: "lee-sumin", price: 15000, name: "이수민", en: "LEE SUMIN", type: "시그니처 칵테일",

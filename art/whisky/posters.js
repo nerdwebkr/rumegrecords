@@ -9,13 +9,20 @@ const fs = require("fs");
 const path = require("path");
 
 const SRC = "art/whisky/src", OUT = "public/images/whisky", THUMB = OUT + "/thumb";
+// 위·아래 잘라내기 [위 비율, 아래 비율] (원본은 그대로 두고 만들 때만 자름)
+//   2026-12-14 사장님 "김명진 윗배경을 조금 잘라서 이수민·이동준보다 조금 더 높이가 작게" → 세로÷가로 1.78 → 1.30 (이수민 1.33 · 이동준 1.36).
+//   위만 27% 자르면 머리가 닿아서 위 책장 20% + 아래 노란 의자 쪽 7%
+const CROP = { "kim-myungjin": [0.2, 0.069] };
 (async () => {
   fs.mkdirSync(THUMB, { recursive: true });
   const sizes = {};
   for (const f of fs.readdirSync(SRC)) {
     if (!/\.(png|jpe?g|webp)$/i.test(f)) continue;
     const out = path.join(OUT, f.replace(/\.\w+$/, ".webp"));
-    await sharp(path.join(SRC, f)).resize({ height: 1000, withoutEnlargement: true }).webp({ quality: 84 }).toFile(out);
+    let img = sharp(path.join(SRC, f));
+    const cut = CROP[path.basename(f, path.extname(f))];
+    if (cut) { const m0 = await img.metadata(), top = Math.round(m0.height * cut[0]); img = sharp(path.join(SRC, f)).extract({ left: 0, top, width: m0.width, height: m0.height - top - Math.round(m0.height * cut[1]) }); }
+    await img.resize({ height: 1000, withoutEnlargement: true }).webp({ quality: 84 }).toFile(out);
     const m = await sharp(out).metadata();
     const small = path.join(THUMB, path.basename(out));
     await sharp(out).resize({ width: 440, withoutEnlargement: true }).webp({ quality: 78 }).toFile(small);

@@ -32,7 +32,7 @@ export const POSTER_SIZE: Record<string, [number, number]> = {
   "honey-yuja": [1000, 1000],
   "johnniewalker-black": [1000, 1000],
   "kaku-highball": [465, 659],
-  "kim-myungjin": [563, 1000],
+  "kim-myungjin": [769, 1000],
   "kozel-dark": [399, 501],
   "lagavulin-16": [650, 867],
   "lee-dongjun": [736, 1000],
