@@ -13,6 +13,8 @@ import styles from "./LpShelf.module.css";
 //   (그 전 = 음반 웹진 The Blimp 같은 회색 목록 화면 + 탭·검색·줄 세우기 → art/lp/backup-list/ 에 백업, docs/history.md)
 // LP 목록 = public/data/lps.json (화면 열 때 받아옴, lib/lps.ts). 이달의 추천 곡(턴테이블) = components/lpSides.ts
 
+export const WARM = ["/images/lp/room.webp?v=7"]; // 라운지에서 미리 받을 그림 (page.tsx warmScreen) = 방 사진 (LpWall.module.css 와 같은 주소 — ?v= 를 올리면 여기도)
+
 // 판 누르면 뜨는 창: 표지 + 정보 + 직원 감상평 + 앨범 이야기 (비어 있는 칸은 안 나옴)
 function LpDetail({ lp, onClose }: { lp: Lp; onClose: () => void }) {
   return (

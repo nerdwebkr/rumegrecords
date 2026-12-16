@@ -9,8 +9,9 @@ import navStyles from "./NavButtons.module.css";
 import { titleFont, editKo, editLatin } from "./fonts";
 import type { Category, Menu, Whisky } from "./whiskyData";
 import { POSTER_SIZE } from "./posterSizes";
-import dynamic from "next/dynamic";
+import { screen } from "@/lib/screen";
 import WhiskyQuiz from "./WhiskyQuiz";
+import { loadGlobe } from "./globeData";
 import { MENU_TAGS, rank, scoreOf, squash, topicMenus } from "./menuSearch";
 import styles from "./BarMenu.module.css";
 
@@ -34,6 +35,7 @@ const sizeOf = (src: string) => POSTER_SIZE[src.match(/\/([^/?]+)\.webp/)?.[1] ?
 // small = 메뉴 칸 (작은 사진), eager = 첫 줄이라 바로 받기 (아니면 화면 가까이 올 때 받음) — 2026-11-27 "사진이 시간차를 두고 떠"
 function PosterArt({ w, no, word, onRatio, small, eager }: { w: Whisky; no: number; word: string; onRatio?: (r: number) => void; small?: boolean; eager?: boolean }) {
   const p = w.poster;
+  const [sharp, setSharp] = useState(false); // 큰 사진을 다 받았는지
   // 사진 받기 전 회색 빈칸 (카페 메뉴, 2026-12-01 사장님 "회색 빈칸")
   if (p.v === "blank") return <div className={`${styles.poster} ${styles.blank} ${p.sq ? styles.blankSq : ""}`} style={{ "--bg": p.bg, "--fg": p.fg } as React.CSSProperties}><span>사진 준비중</span></div>;
   const place = w.region || w.type; // 포스터 작은 글씨 (위스키 = 지역, 칵테일 등 지역 없으면 종류)
@@ -47,7 +49,9 @@ function PosterArt({ w, no, word, onRatio, small, eager }: { w: Whisky; no: numb
       <img src={small ? thumbOf(p.img) : p.img} alt={w.name} className={styles.posterImg} draggable={false}
         width={sizeOf(p.img)?.[0]} height={sizeOf(p.img)?.[1]} decoding="async"
         loading={small && !eager ? "lazy" : undefined} fetchPriority={small && eager ? "high" : undefined}
-        onLoad={(e) => { const im = e.currentTarget; if (im.naturalHeight) onRatio?.(im.naturalWidth / im.naturalHeight); }} />
+        // 정보 창 큰 사진: 받는 동안 메뉴 칸에서 이미 받은 작은 사진을 바탕으로 바로 보여 줌 (2026-12-17 최적화, 그 전 = 다 받을 때까지 빈칸)
+        style={small || sharp ? undefined : { backgroundImage: `url("${thumbOf(p.img)}")`, backgroundSize: "100% 100%" }}
+        onLoad={(e) => { if (!small) setSharp(true); const im = e.currentTarget; if (im.naturalHeight) onRatio?.(im.naturalWidth / im.naturalHeight); }} />
     );
     // 이달의 위스키 노란 스티커는 뺌 (2026-11-27 사장님) — 정보 창 위 "· 이달의 위스키" 글씨만 남음
     return img;
@@ -133,9 +137,11 @@ function Detail({ w, no, cat, word, unit, onClose }: { w: Whisky; no: number; ca
 }
 
 // 술 세계지도 = 누를 때만 코드(three.js 포함)를 받음 (2026-11-24)
-const WorldMap = dynamic(() => import("./WorldMap"), { ssr: false });
+const WorldMap = screen(() => import("./WorldMap"));
+// 지구본 미리 받기 (2026-12-17 최적화): 술 메뉴 첫 화면에 1.2초 머물거나 지구본 기사에 커서·손가락이 닿으면
+const warmGlobe = () => { WorldMap.load().catch(() => {}); loadGlobe().catch(() => {}); }; // 못 받아도 그만 (누르면 다시 받음)
 // 이달의 술과 바이츠 기사 (2026-11-25)
-const MonthArticle = dynamic(() => import("./MonthArticle"), { ssr: false });
+const MonthArticle = screen(() => import("./MonthArticle"));
 
 // ── 검색 첫 화면용 ──
 // 연관 검색어 = 결과 화면 위 탭 4개 (2026-11-23 사장님, 2026-11-27 하이볼 뺌 — 하이볼은 칵테일 안의 칸으로만): 누르면 그 메뉴 전체
@@ -195,6 +201,9 @@ const ADS: { img: string; title: string; drink?: string; quiz?: boolean; map?: b
 
 // 루멕 공식 로고 그림 (2026-11-25 사장님, 그 전 = Google 색 "Ruumeg" 글씨). 만드는 법 art/logo/logo.js, 그림을 바꾸면 ?v= 숫자 올리기
 const LOGO = "/images/logo.webp?v=1";
+// 라운지에서 미리 받을 것 (page.tsx warmScreen): 로고 + 메뉴 글꼴 두 굵기 (메뉴 코드가 온 뒤에 부름)
+export const WARM = [LOGO];
+export const warmFonts = () => { for (const w of [400, 600]) document.fonts.load(`${w} 16px ${editKo.style.fontFamily}`, "루멕").catch(() => {}); };
 
 // cafe = 카페 메뉴 창으로 쓸 때 (cafeMenus.tsx)
 export default function BarMenu({ menus, onClose, panel, slideIn, leaving, onPanelClose, cafe }: { menus: Menu[]; onClose: () => void; panel?: boolean; slideIn?: boolean; leaving?: boolean; onPanelClose?: () => void; cafe?: boolean }) {
@@ -236,6 +245,13 @@ export default function BarMenu({ menus, onClose, panel, slideIn, leaving, onPan
   const [map, setMap] = useState(() => !!kept("drinkMap"));                      // 술 세계지도 열림
   const [mapArea, setMapArea] = useState<string | null>(() => kept("mapArea") ?? null); // 그 나라 안에서 고른 지역
   const [mapRegion, setMapRegion] = useState<string | null>(() => kept("mapRegion") ?? null); // 세계지도에서 설명 카드가 열린 나라
+  // 술 메뉴 첫 화면에 머무는 동안 지구본을 미리 받아 둠 (데이터 절약 모드면 안 받음)
+  const onAds = kind.ads && !menu && !quiz && !month && !map;
+  useEffect(() => {
+    if (!onAds || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const t = setTimeout(warmGlobe, 1200);
+    return () => clearTimeout(t);
+  }, [onAds]);
   const jumpTo = useRef<string | null>(null);                 // 지구본: 지역에서 다른 나라로 옮기는 중인 나라
   const closedAt = useRef(0);                                 // 정보 창을 마지막으로 닫은 시각
   const inputRef = useRef<HTMLInputElement>(null);            // 검색창 (✕ 로 지운 뒤 바로 다시 치게)
@@ -440,7 +456,7 @@ export default function BarMenu({ menus, onClose, panel, slideIn, leaving, onPan
             </>
           );
           return go
-            ? <button key={i} type="button" className={styles.ad} onClick={go}>{body}</button>
+            ? <button key={i} type="button" className={styles.ad} onClick={go} onPointerEnter={ad.map ? warmGlobe : ad.month ? () => { MonthArticle.load().catch(() => {}); } : undefined}>{body}</button>
             : <div key={i} className={styles.ad}>{body}</div>;
         })}
       </div>

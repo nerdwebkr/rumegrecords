@@ -100,8 +100,10 @@ export default function LandingRide() {
     const low = { priority: "low" } as RequestInit; // 다른 것보다 나중에
     const warm = async () => {
       try {
-        const html = await (await fetch("/main", low)).text();
-        const files = new Set(html.match(/\/_next\/static\/[\w./~-]+\.(?:js|css|woff2)|\/images\/page1\/[\w.-]+(?:\?v=\d+)?/g));
+        // 라운지가 열리자마자 쓰는 것만 = 미리 받기 표시가 붙은 글꼴 2개 + 코드 + 라운지 그림
+        // (2026-12-17 최적화: 그 전엔 글 속의 파일 주소를 전부 골라서, 글꼴 목록에 이름만 적힌 안 쓰는 글꼴 10개(1MB)까지 받느라 라운지 그림이 뒤로 밀렸음)
+        const page = new DOMParser().parseFromString(await (await fetch("/main", low)).text(), "text/html");
+        const files = new Set([...page.querySelectorAll('link[rel="preload"], link[rel="stylesheet"], script[src]:not([nomodule]), img[src^="/images/page1/"]')].map((e) => e.getAttribute("href") ?? e.getAttribute("src")).filter((f) => f?.startsWith("/")) as string[]);
         await Promise.all([...files].map((f) => fetch(f, low)));
       } catch { /* 못 받아도 괜찮음 → 문에 들어갈 때 받음 */ }
     };

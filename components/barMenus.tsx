@@ -11,6 +11,8 @@ import { COFFEE_MENU, DRINK_TEA_MENU, DESSERT_MENU } from "./cafeMenusData";
 // 안주 = 2026-12-01 / 커피·음료·티·디저트 = 같은 날 "Search 에서 커피·디저트도" (카페 메뉴 창 cafeMenus.tsx 와 같은 데이터)
 const MENUS = [WHISKY_MENU, COCKTAIL_MENU, BEER_MENU, WINE_MENU, BITES_MENU, COFFEE_MENU, DRINK_TEA_MENU, DESSERT_MENU];
 
+export { WARM, warmFonts } from "./BarMenu"; // 라운지에서 미리 받을 것 (page.tsx warmScreen)
+
 // panel·slideIn·leaving·onPanelClose = 라운지·바 오른쪽 위 "Search" 로 열었을 때 = 오른쪽 반쪽 창 (BarMenu 참고, 2026-12-01)
 export default function Drinks({ onClose, panel, slideIn, leaving, onPanelClose }: { onClose: () => void; panel?: boolean; slideIn?: boolean; leaving?: boolean; onPanelClose?: () => void }) {
   return <BarMenu menus={MENUS} onClose={onClose} panel={panel} slideIn={slideIn} leaving={leaving} onPanelClose={onPanelClose} />;

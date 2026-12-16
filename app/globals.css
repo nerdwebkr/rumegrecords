@@ -8,7 +8,7 @@ html, body { width: 100%; height: 100%; font-family: Georgia, serif; }
    화면(z-index 100) 바로 아래에 그 화면 배경을 깔아서, 화면이 뜨기 전에도 라운지가 안 보이게 */
 html[data-screen]::after {
   content: ""; position: fixed; inset: 0; z-index: 99;
-  background: #fff url("/images/wall_bg.webp") center / cover no-repeat; /* 기본 (수채화 그림) */
+  background: #ebe7df; /* 기본 = 라운지 베이지 (2026-12-14 최적화: 그 전 수채화 그림 wall_bg.webp — 아래에서 화면마다 색을 바꾸거나 덮개를 꺼서 안 보이는데도 편지·사진첩·옷·직원 창을 열 때 262KB 를 받고 있었음. 그림은 art/unused_public/images) */
 }
 html[data-screen="news"]::after {
   background: #ebe7df; /* 루멕 신문 = 라운지와 같은 베이지색 */

@@ -34,6 +34,8 @@ const STAFF: Staff[] = [
     about: ["막내", "튜토리얼 중", "파키스탄 출신, 겨울 방학부터는 청주에서 출퇴근"] },
 ];
 
+export const WARM = STAFF.map((s) => s.photo); // 라운지에서 미리 받을 그림 (page.tsx warmScreen)
+
 // 사진 칸 (사진 없으면 회색 칸에 "1호기")
 function Photo({ s }: { s: Staff }) {
   return s.photo

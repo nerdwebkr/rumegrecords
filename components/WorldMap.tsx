@@ -4,14 +4,14 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { keep, kept } from "@/lib/keep";
 import { AREAS, PINS, REGIONS, TYPES, type Area, type DrinkType } from "./drinkMapData";
 import type { SceneApi } from "./worldScene";
+import { loadGlobe } from "./globeData";
 import styles from "./WorldMap.module.css";
 
 // ── 술 세계지도 (2026-11-24 사장님: "초보자도 쉽게 공부, 3D 애니메이션 세계지도, 고향 나라에 커서 올리면 술 공장, 게임 애니메이션 식") ──
 // 술 메뉴 첫 화면(Ruumeg) 두 번째 기사에서 열림. 이 파일 = 글·버튼(제목, 종류 고르기, 이름표, 설명 카드), 3D 는 worldScene.ts
-// three.js 와 지도 데이터는 이 화면을 열 때만 받음. 3D 가 안 되는 기기면 나라 목록 + 설명 카드만 나옴
+// three.js 와 지도 데이터 받기 = globeData.ts (술 메뉴 첫 화면에 잠깐 머물면 미리, 아니면 이 화면을 열 때). 3D 가 안 되는 기기면 나라 목록 + 설명 카드만 나옴
 // 설명 글 = drinkMapData.ts
 
-const MAP_V = 5; // 지도 파일(drinkmap.json)을 새로 만들 때마다 1 올리기 → 열어 둔 화면이 예전 지도를 안 씀
 const color = (t: DrinkType) => TYPES.find((x) => x.key === t)!.color;
 const label = (t: DrinkType) => TYPES.find((x) => x.key === t)!.label;
 
@@ -49,12 +49,9 @@ export default function WorldMap({ regionId, areaId, onRegion, onArea, drinks, o
     let alive = true, made: SceneApi | null = null;
     (async () => {
       try {
-        const [m, data] = await Promise.all([
-          import("./worldScene"),
-          fetch(`/data/drinkmap.json?v=${MAP_V}`).then((r) => { if (!r.ok) throw new Error("map"); return r.json(); }),
-        ]);
+        const [m, data] = await loadGlobe();
         if (!alive || !canvasRef.current) return;
-        made = api.current = m.createScene(canvasRef.current, data, {
+        made = await m.createScene(canvasRef.current, data, {
           calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
           labels: labels.current, pins: pins.current, lines: lines.current,
           // 설명 카드가 가리는 크기 → 고른 나라가 남은 자리 가운데에 오게
@@ -69,13 +66,15 @@ export default function WorldMap({ regionId, areaId, onRegion, onArea, drinks, o
             return innerWidth <= 700 ? { right: 0, bottom: c.offsetHeight, top: head } : { right: c.offsetWidth + 24, bottom: 0, top: headB };
           },
           onHover: setHover, onNear: setNear, onPick: (id) => pick.current(id),
+          onReady: () => { if (alive) setState("ok"); },
         });
-        setState("ok");
+        if (alive) api.current = made; else made.dispose(); // 만드는 사이에 창을 닫았으면 바로 치움
       } catch (e) { console.error("술 세계지도:", e); if (alive) setState("fail"); }
     })();
     return () => { alive = false; made?.dispose(); api.current = null; };
   }, []);
 
+  useEffect(() => { if (state === "ok") api.current?.refit(); }, [state]); // 확대 버튼이 놓인 뒤 지구본 자리 다시 맞춤
   useEffect(() => { if (state === "ok") api.current?.setFilter(filter); }, [filter, state]);
   useEffect(() => { if (state === "ok") api.current?.select(regionId, area?.id ?? null); cardRef.current?.scrollTo({ top: 0 }); }, [regionId, area?.id, state]);
 

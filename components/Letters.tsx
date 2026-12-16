@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { screen } from "@/lib/screen";
 import { kept } from "@/lib/keep";
 import { depth, goBack, goOut, push, swap, travel, usePop } from "@/lib/nav";
 import shared from "./PhotoBooth.module.css";
 import styles from "./Letters.module.css";
-const PhotoBooth = dynamic(() => import("./PhotoBooth"), { ssr: false }); // 루멕 도감·카메라 (누를 때만 받음)
+const PhotoBooth = screen(() => import("./PhotoBooth")); // 루멕 도감·카메라 (누를 때만 받음)
 
 // ── 편지 모음 (라운지 편지 누르면 열림) ──
 // 원목 벽에 손님 편지·그림을 붙여 둠 (사진에서 오려낸 것: art/letters/extract.js)
@@ -44,7 +44,7 @@ const LETTERS: Item[] = [
   { id: "09", x: 437, y: 454, w: 148, h: 100, r: 0.6,  alt: "TO 주인님 — 12/30 처음 방문", env: [160, 111, "kraft_twine"] },
   // 오른쪽 아래 = 루멕 도감 표지 (2026-11-28 사장님 "가장 오른쪽 아래 종이 그림 대신 소파 누르면 나오던 도감", 그 전 = 24 손님이 연필로 그린 루멕 실내 — 그림 파일은 남음)
   // 2026-11-28 사장님 "노트를 좀 더 키우거나 오른쪽으로" → 1.13배 + 오른쪽 벽 끝 쪽으로 (그 전 x 602 · y 480 · 148×197)
-  { id: "album", x: 604, y: 481, w: 168, h: 224, r: -0.6, alt: "루멕 도감 열기", booth: "/images/album_cover2.webp" },
+  { id: "album", x: 604, y: 481, w: 168, h: 224, r: -0.6, alt: "루멕 도감 열기", booth: "/images/album_cover2_s.webp" }, // 벽용 작은 표지 240px (2026-12-14 최적화, 760px 107KB → 15KB. 도감 열 때 큰 표지 = AlbumCover.tsx album_cover2.webp)
   { id: "20", x: 6,   y: 575, w: 162, h: 113, r: -0.2, alt: "To. Rumeg — 빨간 종이 RUMEG RECORDS 그림" },
   { id: "22", x: 173, y: 570, w: 95,  h: 135, r: -0.9, alt: "꽃병 펜 그림 @j_agatha_art" },
   { id: "10", x: 273, y: 594, w: 148, h: 100, r: -0.8, alt: "Dear Rumug — 핀란드·이탈리아 손님", env: [165, 115, "eucalyptus"] },
@@ -55,7 +55,9 @@ const LETTERS: Item[] = [
   { id: "27", x: 192, y: 249, w: 290, h: 218, r: -0.3, alt: "손님이 펜으로 그린 루멕 바 안쪽 (2026.12.14)", page: 2, v: 2 },
   { id: "26", x: 487, y: 284, w: 100, h: 147, r: 0.4,  alt: "손님이 연필로 그린 카운터 뒤 사장님 (2026.12.14)", page: 2 },
 ];
+export const WARM = ["/images/letters_flowers.webp"]; // 라운지에서 미리 받을 그림 (page.tsx warmScreen) = 창 바탕 꽃 사진 (Letters.module.css 와 같은 주소)
 const PAGES = Math.max(...LETTERS.map((l) => l.page ?? 1)); // 쪽 수 (편지에 적힌 가장 큰 쪽)
+const letterSrc = (l: Item, dir: "s" | "big") => `/images/letters/${dir}/${l.id}.webp${l.v ? `?v=${l.v}` : ""}`; // 그림 주소 (s = 벽용 작은 것, big = 크게 보기)
 const envSrc = (name: string) => `/images/envelopes/${name}.webp`;
 const envSmall = (name: string) => `/images/envelopes/s/${name}.webp`; // 벽에 붙은 봉투 = 절반 크기 (art/letters/thumbs.js, 2026-11-29 최적화)
 
@@ -162,6 +164,7 @@ export default function Letters({ onClose }: { onClose: () => void }) {
   // 편지·그림 열기 = 뒤로가기 기록 한 칸 (lib/nav.ts)
   const [closing, setClosing] = useState(false); // 뒤로가기로 봉투를 닫는 중
   const closeZoom = () => { setZoom(null); if (history.state?.letterOpen) travel(-1); };
+  const [sharp, setSharp] = useState<string | null>(null); // 큰 그림을 다 받은 그림 id (그 전엔 작은 그림을 바탕으로)
 
   // 벽에 붙은 자리를 재서 봉투 열기 시작
   function start(l: Item, el: HTMLElement) {
@@ -249,6 +252,7 @@ export default function Letters({ onClose }: { onClose: () => void }) {
                 type="button"
                 className={`${styles.letter} ${l.env ? styles.envelope : ""} ${l.booth ? styles.notebook : ""}`}
                 onClick={(e) => (l.booth ? onBooth() : pick(l, e.currentTarget))}
+                onPointerEnter={l.booth ? () => { PhotoBooth.load().catch(() => {}); } : undefined} /* 수첩에 커서·손가락이 닿으면 도감 코드부터 받기 (2026-12-17 최적화) */
                 aria-label={l.booth ? l.alt : l.env ? `편지 열기: ${l.alt}` : `${l.alt} 크게 보기`}
                 style={{
                   left: `${(l.x / BOARD_W) * 100}%`,
@@ -259,7 +263,7 @@ export default function Letters({ onClose }: { onClose: () => void }) {
                   visibility: opening?.item.id === l.id ? "hidden" : undefined, // 여는 동안 벽에서 떼어 낸 것처럼
                 }}
               >
-                <img src={l.booth ?? (l.env ? envSmall(l.env[2]) : `/images/letters/s/${l.id}.webp${l.v ? `?v=${l.v}` : ""}`)} alt={l.env ? "" : l.alt} draggable={false} loading="lazy" />
+                <img src={l.booth ?? (l.env ? envSmall(l.env[2]) : letterSrc(l, "s"))} alt={l.env ? "" : l.alt} draggable={false} loading="lazy" />
               </button>
             );
           })}
@@ -285,8 +289,11 @@ export default function Letters({ onClose }: { onClose: () => void }) {
       {zoom && (
         <div className={shared.zoomBg} onClick={closeZoom}>
           {/* 고화질 그림(letters/big). 화면 안에 들어오는 가장 큰 크기 = 폭 94vw 와 높이 88vh 중 먼저 닿는 쪽 */}
-          <img className={styles.zoomImg} src={`/images/letters/big/${zoom.id}.webp${zoom.v ? `?v=${zoom.v}` : ""}`} alt={zoom.alt}
-            style={{ width: window.innerWidth <= 700 ? `min(78vw, ${(70 * zoom.w) / zoom.h}vh)` : `min(94vw, ${(88 * zoom.w) / zoom.h}vh)`, aspectRatio: `${zoom.w} / ${zoom.h}` }} /* 폰은 작게 (2026-12-02 "너무 꽉 차게", 그 전 94vw · 88vh) */
+          {/* 큰 그림 받는 동안 = 벽에서 이미 받은 작은 그림을 바탕으로 깔아 바로 보이게 (봉투 열기와 같은 방식, 2026-12-14 최적화 — 그 전 = 큰 그림이 올 때까지 빈 화면, 폰 4G 2.3초)
+              다 받으면 바탕을 뺌 (찢긴 종이는 투명한 곳에 작은 그림이 비치면 안 돼서) */}
+          <img key={zoom.id} className={styles.zoomImg} src={letterSrc(zoom, "big")} alt={zoom.alt} onLoad={() => setSharp(zoom.id)}
+            style={{ width: window.innerWidth <= 700 ? `min(78vw, ${(70 * zoom.w) / zoom.h}vh)` : `min(94vw, ${(88 * zoom.w) / zoom.h}vh)`, aspectRatio: `${zoom.w} / ${zoom.h}`, /* 폰은 작게 (2026-12-02 "너무 꽉 차게", 그 전 94vw · 88vh) */
+              ...(sharp === zoom.id ? {} : { backgroundImage: `url(${letterSrc(zoom, "s")})`, backgroundSize: "100% 100%" }) }}
             /> {/* 그림을 다시 눌러도 닫힘 (누르면 바탕으로 전해져 closeZoom, 2026-12-02 사장님 "사진을 다시 누르면 접어지게". 그 전 = 그림은 눌러도 안 닫힘) */}
           <button type="button" className={shared.zoomClose} onClick={(e) => { e.stopPropagation(); closeZoom(); }} aria-label="닫기">✕</button>
         </div>

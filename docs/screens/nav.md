@@ -5,7 +5,9 @@
 - 전체 화면으로 열리는 그림 목록 = `app/main/page.tsx`의 `SCREEN_HASH` (sofa→#wall, letters→#letters(편지 모음 — 2026-12-02~ 라운지 위에 뜨는 창), guest(테이블 손님 그림 = 이스터에그, 그림 목록에 없음, 2026-12-04 — 그 전 frame_sub 아래 작은 액자 → frame_main 위 큰 액자)→#photos(사진첩 바탕화면), lpshelf→#lp, shirt→#shop(옷 가게 — 2026-12-02~ 첫 화면은 라운지 위에 뜨는 창, 상세·카트·주문서는 전체 화면), shelf_1~4→#drinks(술 메뉴 한 창 — 선반은 바로 칵테일 사진 목록, 왼쪽 위 "Page" 탭은 검색 첫 화면, 2026-12-01), staff→#staff(직원 소개), gift→#santa(산타 게임, XMAS_ON 동안만)). 열려 있는 동안 주소 끝에 표시가 붙어서 새로고침해도 그 화면이 다시 열림. 나머지는 작은 오버레이 안내창.
 
 - **휴대폰·브라우저 뒤로가기 = 라운지로**: 전체 화면 전부 해당. 그림 눌러 열 때 `history.pushState({ rumegScreen: true })`로 기록 한 칸 쌓음 → 뒤로가기면 popstate 가 화면 닫음. 주소(#lp 등)로 바로 들어온 경우(새로고침·링크)도 처음에 기록을 [라운지, 그 화면] 두 칸으로 만들어서 뒤로가기 = 라운지(사이트 밖으로 안 나감). ← 버튼은 `closeScreen`(쌓은 칸이 있으면 history.back()으로 빼서 닫음). 주소를 바꿀 땐 `history.replaceState(history.state, …)`로 state 를 꼭 넘길 것(null 넘기면 rumegScreen 표시가 지워져 ← 버튼이 기록을 못 뺌) — page.tsx·RumegNews.tsx 둘 다.
-- 새로고침 깜빡임 방지: `app/layout.tsx` `<head>` 인라인 스크립트가 React보다 먼저 hash를 읽어 `<html data-screen="wall|letters|photos|lp|shop|drinks|staff|santa">` → `globals.css`의 `html[data-screen]::after`가 그 화면 배경으로 라운지를 덮음(따로 안 정하면 기본 = 수채화 `wall_bg.webp`). 화면 닫으면 page.tsx가 속성 지움. 새 전체 화면 추가 시 SCREEN_HASH·layout 스크립트·globals.css 세 곳 다 맞출 것.
+- 새로고침 깜빡임 방지: `app/layout.tsx` `<head>` 인라인 스크립트가 React보다 먼저 hash를 읽어 `<html data-screen="wall|letters|photos|lp|shop|drinks|staff|santa">` → `globals.css`의 `html[data-screen]::after`가 그 화면 배경으로 라운지를 덮음(따로 안 정하면 기본 = 라운지 베이지 #ebe7df — 2026-12-14 최적화, 그 전 수채화 `wall_bg.webp` 를 안 보이는데도 받아서 뺌 → art/unused_public). 화면 닫으면 page.tsx가 속성 지움. 새 전체 화면 추가 시 SCREEN_HASH·layout 스크립트·globals.css 세 곳 다 맞출 것.
+
+- **누르자마자 열리게** (2026-12-17 속도 17차): 화면은 `lib/screen.tsx` `screen(() => import(…))` 로 부름 — next/dynamic 은 코드를 받아 놨어도 React 가 0.3초 늦게 보여 줌. 라운지가 뜨고 1초 뒤부터 page.tsx `WARM_ORDER` 순서로 코드 + 그 화면 큰 사진을 하나씩 미리 받음, 그 전에 커서·손가락이 닿으면 그 화면부터(`warmScreen`). 큰 사진 = 각 화면 파일의 `export const WARM = [주소]` → ⚠ 그림 ?v= 를 올리면 여기도 같이. 데이터 절약 모드면 안 받음. 새 화면 = `WARM_SCREENS` 에 한 줄.
 
 ## 홈 · ← 버튼
 

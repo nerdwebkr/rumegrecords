@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { keep, kept } from "@/lib/keep";
 import { travel, depth } from "@/lib/nav";
-import dynamic from "next/dynamic";
+import { screen } from "@/lib/screen";
 import Overlay from "@/components/Overlay";
 import { preloadLps } from "@/lib/lps";
 import { listFont, titleFont } from "@/components/titleFont";
@@ -13,20 +13,44 @@ import styles from "./main.module.css";
 
 // ── 전체 화면들은 "누를 때만" 코드를 받아옴 (2026-11-20 속도 개선) ──
 // 예전엔 라운지를 열 때 신문·LP장·카메라·옷 가게·술 메뉴 코드까지 한꺼번에 받아서 첫 화면이 무거웠음
-// dynamic = 그 화면이 처음 열릴 때 받아옴 (받는 동안은 globals.css 의 data-screen 바탕색이 라운지를 가려 줌)
-// ssr: false = 서버에서 미리 그리지 않음 (어차피 처음엔 안 보이는 화면들)
-const PhotoBooth = dynamic(() => import("@/components/PhotoBooth"), { ssr: false });
-const LoungeRadio = dynamic(() => import("@/components/LoungeRadio"), { ssr: false });
-const Snow = dynamic(() => import("@/components/Snow"), { ssr: false });
-const Xmas = dynamic(() => import("@/components/Xmas"), { ssr: false });
-const Letters = dynamic(() => import("@/components/Letters"), { ssr: false });
-const PhotoFolders = dynamic(() => import("@/components/PhotoFolders"), { ssr: false });
-const LpShelf = dynamic(() => import("@/components/LpShelf"), { ssr: false });
-const RumegShop = dynamic(() => import("@/components/RumegShop"), { ssr: false });
-const StaffIntro = dynamic(() => import("@/components/StaffIntro"), { ssr: false });
-const SantaGame = dynamic(() => import("@/components/SantaGame"), { ssr: false });
-const Drinks = dynamic(() => import("@/components/barMenus"), { ssr: false });
-const Cafe = dynamic(() => import("@/components/cafeMenus"), { ssr: false });
+// screen = 그 화면이 처음 열릴 때 받아옴, 미리 받아 뒀으면 바로 뜸 (lib/screen.tsx, 받는 동안은 globals.css 의 data-screen 바탕색이 라운지를 가려 줌)
+// 서버에서는 미리 그리지 않음 (어차피 처음엔 안 보이는 화면들)
+const PhotoBooth = screen(() => import("@/components/PhotoBooth"));
+const LoungeRadio = screen(() => import("@/components/LoungeRadio"));
+const Snow = screen(() => import("@/components/Snow"));
+const Xmas = screen(() => import("@/components/Xmas"));
+const Letters = screen(() => import("@/components/Letters"));
+const PhotoFolders = screen(() => import("@/components/PhotoFolders"));
+const LpShelf = screen(() => import("@/components/LpShelf"));
+const RumegShop = screen(() => import("@/components/RumegShop"));
+const StaffIntro = screen(() => import("@/components/StaffIntro"));
+const SantaGame = screen(() => import("@/components/SantaGame"));
+const Drinks = screen(() => import("@/components/barMenus"));
+const Cafe = screen(() => import("@/components/cafeMenus"));
+
+// ── 화면을 누르기 전에 미리 받기 (2026-12-17 최적화) ──
+// 우리 서버까지 한 번 갔다 오는 데 0.2초쯤 걸리는데, 그 전엔 누른 다음에야 "화면 코드 → 그 안의 사진"을 차례로 받아서 두 번 기다렸음
+//   → 라운지가 한가할 때 하나씩(아래 WARM_ORDER 순서), 그 전에 커서·손가락이 닿으면 그 화면부터. 한 번 받은 건 다시 안 받음
+// WARM = 그 화면이 처음 보여 주는 큰 사진 주소 (화면 파일마다 적혀 있음)
+const WARM_SCREENS: Record<string, () => Promise<{ WARM?: string[] }>> = {
+  drinks: () => Drinks.load().then(async (m) => { (await import("@/components/barMenus")).warmFonts(); return m; }), // 메뉴 글꼴까지
+  letters: Letters.load,
+  lpshelf: LpShelf.load, // LP 목록·표지 = lib/lps.ts preloadLps
+  shirt: RumegShop.load,
+  guest: PhotoFolders.load,
+  staff: StaffIntro.load,
+};
+const WARM_ORDER = Object.keys(WARM_SCREENS);
+const warmed = new Set<string>();
+async function warmScreen(id: string) {
+  const key = id.startsWith("shelf_") || id === "cup" || id === "cake" ? "drinks" : id; // 선반·컵·케이크 = 같은 술·음식 메뉴 창
+  if (!WARM_SCREENS[key] || warmed.has(key)) return;
+  warmed.add(key);
+  try {
+    const { WARM = [] } = await WARM_SCREENS[key]();
+    await Promise.all(WARM.filter(Boolean).map((src) => new Promise<unknown>((ok) => { const im = new Image(); im.onload = im.onerror = ok; im.fetchPriority = "low"; im.src = src; })));
+  } catch { warmed.delete(key); } // 못 받았으면 누를 때 다시
+}
 
 const SCENES = [
   { key: "page1", name: "Lounge", objs: PAGE1, items: ITEMS.page1 },
@@ -121,6 +145,7 @@ export default function Main() {
 
   // 라운지가 다 뜨고(load) 브라우저가 한가할 때 미리 받아 두는 것 (2026-11-25). 데이터 절약 모드면 안 받음
   //   2.5초 뒤 = 밤(불 끈) 그림·라디오·눈 → 랜턴을 눌렀을 때 바로 바뀜
+  //   1초 뒤   = 누르면 열리는 화면들의 코드 + 큰 사진, 하나씩 차례로 (warmScreen)
   //   6초 뒤   = LP장 목록·추천 표지 → LP장을 눌렀을 때 바로 뜸 (2026-11-14 "LP 페이지 너무 느려")
   useEffect(() => {
     const net = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -130,7 +155,7 @@ export default function Main() {
       if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(job, { timeout: 3000 }); // 사파리엔 없음
       else job();
     }, ms));
-    const start = () => { later(2500, () => setNight(true)); later(6000, preloadLps); };
+    const start = () => { later(2500, () => setNight(true)); later(1000, async () => { for (const id of WARM_ORDER) await warmScreen(id); }); later(6000, preloadLps); };
     if (document.readyState === "complete") start();
     else window.addEventListener("load", start, { once: true });
     return () => { window.removeEventListener("load", start); timers.forEach(clearTimeout); };
@@ -315,7 +340,7 @@ export default function Main() {
     const glow = !!lit && together(lit, o.id); // 목록에서 고른 그림 = 빛남
     const egg = lamp || o.id === "guest"; // 이스터에그(조명·작업대) = 마우스 올려도 이름 말풍선 안 뜸 (2026-12-04)
     return (
-      <button key={o.id} type="button" data-id={o.id} style={pos} onClick={() => onClick(o.id)} onPointerEnter={lamp ? () => setNight(true) : undefined} title={egg ? undefined : label} aria-label={label}
+      <button key={o.id} type="button" data-id={o.id} style={pos} onClick={() => onClick(o.id)} onPointerEnter={() => { if (lamp) setNight(true); else warmScreen(o.id); }} title={egg ? undefined : label} aria-label={label}
         className={["obj", styles.hot, objClass(o.id), glow && styles.lit].filter(Boolean).join(" ")}>
         {o.img && glow && <img className={styles.glow} src={src} alt="" />}
         {o.img && <img src={src} alt="" {...load} />}
@@ -347,7 +372,7 @@ export default function Main() {
         ))}
       </nav>
       {/* 오른쪽 위 = Search (누르면 술 메뉴 검색 창이 오른쪽에서 반쪽으로, 2026-12-01) */}
-      <button type="button" className={`${styles.searchBtn} ${titleFont.className}`} onClick={() => openSearch()}>
+      <button type="button" className={`${styles.searchBtn} ${titleFont.className}`} onClick={() => openSearch()} onPointerEnter={() => warmScreen("drinks")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 L21 21" /></svg>Search
       </button>
       {/* 그림 목록 (objs.ts ITEMS): 장면 이름 바로 밑에 컴퓨터 = 세로, 폰 세로 = 가로 한 줄

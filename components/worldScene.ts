@@ -36,11 +36,15 @@ function roof(w: number, h: number, d: number) { // 세모 지붕
 const tree = (g: THREE.Group, x: number, z: number, s = 1, c = "#6f8f5c") => { put(g, cyl(0.02 * s, 0.03 * s, 0.1 * s, 5), "#7b5a3a", x, 0.05 * s, z); put(g, new THREE.ConeGeometry(0.1 * s, 0.28 * s, 6), c, x, 0.22 * s, z); };
 const barrel = (g: THREE.Group, x: number, z: number, y = 0.07) => { const b = put(g, cyl(0.07, 0.07, 0.15, 10), "#9a6a3c", x, y, z); b.rotation.z = Math.PI / 2; const r = put(g, cyl(0.074, 0.074, 0.02, 10), "#3b322a", x, y, z); r.rotation.z = Math.PI / 2; };
 
-type Factory = { group: THREE.Group; smoke: THREE.Mesh[]; smokeAt: THREE.Vector3 | null; pop: number; vel: number; delay: number; spin?: THREE.Object3D };
+type Factory = { group: THREE.Group; made: boolean; smoke: THREE.Mesh[]; smokeAt: THREE.Vector3 | null; pop: number; vel: number; delay: number };
 
-function buildFactory(t: DrinkType, r: Region): Factory {
-  const g = new THREE.Group();
-  let smokeAt: THREE.Vector3 | null = null, spin: THREE.Object3D | undefined;
+// 안 움직이는 물건은 자리를 한 번만 계산 (2026-12-17 최적화: 그 전엔 600개 넘는 조각의 자리를 매 장면 다시 계산함)
+const still = (o: THREE.Object3D) => o.traverse((x) => { x.updateMatrix(); x.matrixAutoUpdate = false; });
+
+// 공장 조각을 f.group 에 쌓음 — 나라를 처음 가리키거나 골라서 공장이 솟을 때 한 번만 (2026-12-17 최적화: 그 전엔 지구본을 열 때 17개를 전부 만들어서 늦게 떴음)
+function buildFactory(f: Factory, t: DrinkType, r: Region) {
+  const g = f.group;
+  let smokeAt: THREE.Vector3 | null = null;
   if (t === "whisky") { // 증류소: 흰 건물 + 탑(킬른) + 굴뚝 + 구리 증류기 + 오크통
     put(g, box(1.1, 0.42, 0.5), "#f7f1e2", 0, 0.21, 0); put(g, roof(1.16, 0.24, 0.6), "#4b4a4c", 0, 0.42, 0);
     put(g, box(0.36, 0.62, 0.36), "#f0e7d2", 0.42, 0.31, 0.2); const p = put(g, new THREE.ConeGeometry(0.34, 0.3, 4), "#4b4a4c", 0.42, 0.77, 0.2); p.rotation.y = Math.PI / 4;
@@ -80,8 +84,9 @@ function buildFactory(t: DrinkType, r: Region): Factory {
   // 연기 (굴뚝이 있으면)
   const smoke: THREE.Mesh[] = [];
   if (smokeAt) for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), new THREE.MeshLambertMaterial({ color: "#fffaf0", transparent: true, opacity: 0 })); s.position.copy(smokeAt); g.add(s); smoke.push(s); }
-  g.scale.setScalar(0.0001); g.visible = false;
-  return { group: g, smoke, smokeAt, pop: 0, vel: 0, delay: 0, spin };
+  still(g); g.matrixAutoUpdate = true; for (const s of smoke) s.matrixAutoUpdate = true; // 커졌다 작아지는 묶음과 연기만 매 장면 자리 계산
+  g.traverse((o) => { o.userData.id = r.id; });
+  f.smoke = smoke; f.smokeAt = smokeAt; f.made = true;
 }
 
 export type SceneApi = {
@@ -91,10 +96,14 @@ export type SceneApi = {
   zoom(f: number): void;
   world(): void;                              // 세계 전체로
   europe(): void;                             // 유럽 가까이
+  refit(): void;                              // 제목 칸·버튼이 화면에 놓인 뒤 남은 자리를 다시 재기
   dispose(): void;
 };
 
-export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
+// 만드는 중간중간 잠깐 쉼 → 창이 열리는 움직임·버튼이 안 멈춤 (2026-12-17 최적화: 그 전엔 한 번에 다 만들어서 화면이 통째로 멈췄음)
+const breathe = () => new Promise<void>((ok) => setTimeout(ok));
+
+export async function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
   calm: boolean;                                                  // 움직임 줄이기 설정
   labels: Map<string, HTMLElement>;                               // 이름표 (나라 id + "europe" + "home")
   pins: Map<string, HTMLElement>;                                 // 양옆 이름표 (술 id · "area:지역")
@@ -103,22 +112,24 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
   onHover: (id: string | null) => void;
   onPick: (id: string) => void;
   onNear: (near: boolean) => void;                                // 유럽이 보일 만큼 가까운지
-}): SceneApi {
+  onReady: () => void;                                            // 그릴 준비가 끝나 첫 장면이 나온 때 (그 전엔 "지구본을 꺼내는 중…")
+}): Promise<SceneApi> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const phone = matchMedia("(max-width: 700px)").matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.6 : 2));
   renderer.shadowMap.enabled = true;
+  renderer.debug.checkShaderErrors = false; // 그래픽 프로그램 검사 글 안 읽음 (2026-12-17 최적화: 읽는 동안 화면이 0.3초 멈췄음)
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(FOV, 1, 0.6, 220);
   const sky = new THREE.HemisphereLight("#fffdf6", "#d3cab6", 2.3); scene.add(sky);
   const sun = new THREE.DirectionalLight("#fff1d6", 1.6);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(phone ? 1024 : 2048) /* 폰은 그림자 그림 1/4 (2026-12-17 최적화) */; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   // ── 지구본 (바다 공 + 먹색 테두리) — 이 묶음이 통째로 돌아감 ──
   const globe = new THREE.Group(); scene.add(globe);
   const sea = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 80), new THREE.MeshLambertMaterial({ color: SEA })); sea.receiveShadow = true; globe.add(sea);
-  const rim = new THREE.Mesh(new THREE.SphereGeometry(R + 0.035, 128, 80), new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide })); scene.add(rim); // 뒤집은 조금 큰 공 = 테두리 선
+  const rim = new THREE.Mesh(sea.geometry, new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide })), RIM = (R + 0.035) / R; scene.add(rim); // 뒤집은 조금 큰 공 = 테두리 선 (바다 공 모양을 RIM 배로 키워 같이 씀)
 
   // ── 받침대 (놋쇠 고리 + 나무 받침) — 안 돌아감, 가까이 가면 지구에 가려짐 ──
   const base = new THREE.Group(); scene.add(base);
@@ -143,17 +154,33 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); waves.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#a5c2c0" })));
   }
 
+  await breathe();
   // ── 땅 : 평평한 조각을 잘게 나눠서 공 모양으로 감쌈 ──
   type P = [number, number];
   const deg = (a: P, b: P) => Math.hypot(a[1] - b[1], (a[0] - b[0]) * Math.cos(Math.min(Math.abs(a[1]), Math.abs(b[1])) * D2R)); // 두 점 사이 각도
   const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const MAX = 4.5; // 이 각도보다 긴 변은 반으로 나눔
-  const cutEdge = (a: P, b: P, out: P[]) => { if (deg(a, b) > MAX) { const m = mid(a, b); cutEdge(a, m, out); cutEdge(m, b, out); } else out.push(b); };
-  const shapeGeo = (polys: Poly[], h: number, coast: (a: P, b: P) => boolean = () => true) => { // coast = 바닷가 변만 절벽을 세움
-    const top: number[] = [], nor: number[] = [], sd: number[] = [], snor: number[] = [], p3 = new THREE.Vector3(), q3 = new THREE.Vector3(), n3 = new THREE.Vector3();
-    const add = (p: P) => { at(p[0], p[1], R + h, p3); top.push(p3.x, p3.y, p3.z); p3.normalize(); nor.push(p3.x, p3.y, p3.z); };
+  // 긴 변인지: 가로 + 세로가 이미 짧으면 바로 아님 (2026-12-17 최적화, 결과는 같음)
+  const long = (a: P, b: P) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) > MAX && deg(a, b) > MAX;
+  const cutEdge = (a: P, b: P, out: P[]) => { if (long(a, b)) { const m = mid(a, b); cutEdge(a, m, out); cutEdge(m, b, out); } else out.push(b); };
+  // 점 자리를 모으는 칸 (꽉 차면 두 배로 늘림, 2026-12-17 최적화: 보통 배열에 모아 합치고 다시 옮겨 담는 것보다 빠름)
+  class Dots {
+    a = new Float32Array(6144); n = 0;
+    add(x: number, y: number, z: number) {
+      if (this.n + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+      this.a[this.n++] = x; this.a[this.n++] = y; this.a[this.n++] = z;
+    }
+    get used() { return this.a.subarray(0, this.n); }
+  }
+  const attr = (...parts: Dots[]) => { const all = new Float32Array(parts.reduce((m, d) => m + d.n, 0)); let k = 0; for (const d of parts) { all.set(d.used, k); k += d.n; } return new THREE.BufferAttribute(all, 3); };
+  // 땅 테두리 변 종류 (고리마다 변 순서대로): 1 = 바닷가(한 나라만 씀), 2 = 국경(색이 다른 두 나라가 같이 씀), 0 = 안 그림. 술의 고향 나라·지역 고리는 여기 없음 = 전부 그림
+  const kinds = new Map<Poly[number], Uint8Array>();
+  const shapeGeo = (polys: Poly[], h: number) => { // 바닷가 변만 절벽을 세움
+    const top = new Dots(), nor = new Dots(), sd = new Dots(), snor = new Dots(), p3 = new THREE.Vector3(), q3 = new THREE.Vector3(), n3 = new THREE.Vector3();
+    const L = R - 0.04, H = R + h;
+    const add = (p: P) => { at(p[0], p[1], 1, p3); top.add(p3.x * H, p3.y * H, p3.z * H); nor.add(p3.x, p3.y, p3.z); };
     const tri = (a: P, b: P, c: P) => { // 긴 변마다 반으로 (이웃 조각도 같은 변을 똑같이 나누니까 틈이 안 생김)
-      const ab = deg(a, b) > MAX, bc = deg(b, c) > MAX, ca = deg(c, a) > MAX, n = +ab + +bc + +ca;
+      const ab = long(a, b), bc = long(b, c), ca = long(c, a), n = +ab + +bc + +ca;
       if (!n) { add(a); add(b); add(c); return; }
       if (n === 3) { const x = mid(a, b), y = mid(b, c), z = mid(c, a); tri(a, x, z); tri(x, b, y); tri(z, y, c); tri(x, y, z); return; }
       if (ab && !bc && !ca) { const x = mid(a, b); tri(a, x, c); tri(x, b, c); return; }
@@ -166,46 +193,56 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
         const a = flat[i], b = flat[j], c = flat[k];
         if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) tri(a, b, c); else tri(a, c, b); // 겉이 바깥을 보게
       }
-      for (const r of p) r.forEach((A, i) => { // 옆면(절벽)
-        const B = r[(i + 1) % r.length]; if (A[1] < -89 || B[1] < -89 || !coast(A, B)) return; // 남극 이음새·나라 사이는 절벽 없음
+      for (const r of p) { const kind = kinds.get(r); r.forEach((A, i) => { // 옆면(절벽)
+        const B = r[(i + 1) % r.length]; if (A[1] < -89 || B[1] < -89 || (kind && kind[i] !== 1)) return; // 남극 이음새·나라 사이는 절벽 없음
         const pts: P[] = [A]; cutEdge(A, B, pts);
         for (let k = 1; k < pts.length; k++) {
-          const [a, b] = [pts[k - 1], pts[k]]; at(a[0], a[1], 1, p3); at(b[0], b[1], 1, q3); n3.crossVectors(q3, p3).normalize();
-          const L = R - 0.04, H = R + h, w = [p3.clone().multiplyScalar(L), q3.clone().multiplyScalar(L), q3.clone().multiplyScalar(H), p3.clone().multiplyScalar(L), q3.clone().multiplyScalar(H), p3.clone().multiplyScalar(H)];
-          for (const x of w) { sd.push(x.x, x.y, x.z); snor.push(n3.x, n3.y, n3.z); }
+          const a = pts[k - 1], b = pts[k]; at(a[0], a[1], 1, p3); at(b[0], b[1], 1, q3); n3.crossVectors(q3, p3).normalize();
+          sd.add(p3.x * L, p3.y * L, p3.z * L); sd.add(q3.x * L, q3.y * L, q3.z * L); sd.add(q3.x * H, q3.y * H, q3.z * H);
+          sd.add(p3.x * L, p3.y * L, p3.z * L); sd.add(q3.x * H, q3.y * H, q3.z * H); sd.add(p3.x * H, p3.y * H, p3.z * H);
+          for (let m = 0; m < 6; m++) snor.add(n3.x, n3.y, n3.z);
         }
-      });
+      }); }
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(top.concat(sd), 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor.concat(snor), 3));
-    g.addGroup(0, top.length / 3, 0); g.addGroup(top.length / 3, sd.length / 3, 1); return g; // 0 = 윗면 색, 1 = 옆면 색
+    g.setAttribute("position", attr(top, sd)); g.setAttribute("normal", attr(nor, snor));
+    g.addGroup(0, top.n / 3, 0); g.addGroup(top.n / 3, sd.n / 3, 1); return g; // 0 = 윗면 색, 1 = 옆면 색
   };
-  const outline = (polys: Poly[], h: number, c: string, o: number, ok: (a: P, b: P) => boolean = () => true) => {
-    const v: number[] = [], a = new THREE.Vector3();
-    for (const p of polys) for (const r of p) r.forEach((A, i) => {
-      const B = r[(i + 1) % r.length]; if (A[1] < -89 || B[1] < -89 || !ok(A, B)) return;
+  const outline = (polys: Poly[], h: number, c: string, o: number, want?: 1 | 2) => { // want = 이 종류 변만 (1 바닷가 · 2 국경), 없으면 전부
+    const v = new Dots(), a = new THREE.Vector3();
+    for (const p of polys) for (const r of p) { const kind = kinds.get(r); r.forEach((A, i) => {
+      const B = r[(i + 1) % r.length]; if (A[1] < -89 || B[1] < -89 || (want && kind![i] !== want)) return;
       const pts: P[] = [A]; cutEdge(A, B, pts);
-      for (let k = 1; k < pts.length; k++) for (const q of [pts[k - 1], pts[k]]) { at(q[0], q[1], R + h, a); v.push(a.x, a.y, a.z); }
-    });
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+      for (let k = 1; k < pts.length; k++) for (const q of [pts[k - 1], pts[k]]) { at(q[0], q[1], R + h, a); v.add(a.x, a.y, a.z); }
+    }); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(v));
     return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o }));
   };
   const side = new THREE.MeshLambertMaterial({ color: LAND_SIDE, side: THREE.DoubleSide });
-  // 같은 변을 두 나라가 쓰면 = 국경, 한 나라만 쓰면 = 바닷가
-  const edges = new Map<string, { n: number; c: number; same: boolean }>();
-  const key = (a: P, b: P) => { const f = (p: P) => `${((p[0] % 360) + 360).toFixed(2)},${p[1]}`, x = f(a), y = f(b); return x < y ? x + "|" + y : y + "|" + x; };
-  data.land.forEach((polys, c) => { for (const p of polys) for (const r of p) r.forEach((A, i) => { const k = key(A, r[(i + 1) % r.length]), e = edges.get(k); if (e) { e.n++; e.same = e.c === c; } else edges.set(k, { n: 1, c, same: false }); }); });
-  const coast = (a: P, b: P) => edges.get(key(a, b))!.n === 1, border = (a: P, b: P) => { const e = edges.get(key(a, b))!; return e.n > 1 && !e.same; };
+  // 같은 변을 두 나라가 쓰면 = 국경, 한 나라만 쓰면 = 바닷가 → kinds 에 적어 둠
+  // (2026-12-17 최적화: 점·변에 숫자 번호를 매겨 한 번만 셈. 그 전엔 변마다 "경도,위도|경도,위도" 글자를 만들어 세 번씩 찾아서, 땅 만드는 시간 대부분이 이것이었음)
+  {
+    type Edge = { n: number; c: number; same: boolean };
+    const ids = new Map<number, number>(), edges = new Map<number, Edge>(), rings: [Poly[number], Edge[]][] = [];
+    const idOf = (p: P) => { const k = Math.round((((p[0] % 360) + 360) % 360) * 100) * 20000 + Math.round(p[1] * 100) + 9000; let v = ids.get(k); if (v === undefined) ids.set(k, (v = ids.size)); return v; }; // 지도 점은 소수 둘째 자리까지
+    data.land.forEach((polys, c) => { for (const p of polys) for (const r of p) {
+      const id = r.map(idOf);
+      rings.push([r, id.map((a, i) => { const b = id[(i + 1) % id.length], k = Math.min(a, b) * 1e6 + Math.max(a, b); let e = edges.get(k); if (e) { e.n++; e.same = e.c === c; } else edges.set(k, (e = { n: 1, c, same: false })); return e; })]);
+    } });
+    for (const [r, es] of rings) kinds.set(r, Uint8Array.from(es, (e) => (e.n === 1 ? 1 : e.same ? 0 : 2)));
+  }
   const pale = new THREE.Color(PALE), landMats = LANDS.map((c) => new THREE.MeshLambertMaterial({ color: c })), landCols = LANDS.map((c) => new THREE.Color(c));
-  data.land.forEach((polys, c) => {
-    const land = new THREE.Mesh(shapeGeo(polys, 0.09, coast), [landMats[c], side]); land.receiveShadow = true; land.castShadow = true; globe.add(land);
-    globe.add(outline(polys, 0.096, INK, 0.5, coast), outline(polys, 0.095, INK, 0.16, border)); // 바닷가 진하게, 국경 옅게
-  });
+  for (const [c, polys] of data.land.entries()) {
+    await breathe();
+    const land = new THREE.Mesh(shapeGeo(polys, 0.09), [landMats[c], side]); land.receiveShadow = true; land.castShadow = true; globe.add(land);
+    globe.add(outline(polys, 0.096, INK, 0.5, 1), outline(polys, 0.095, INK, 0.16, 2)); // 바닷가 진하게, 국경 옅게
+  }
+  await breathe();
 
   const twoStep = (id: string | null) => AREAS.some((a) => a.region === id); // 지역 → 위스키 두 단계로 보여 주는 나라
 
   // ── 술의 고향 나라들 ──
-  type Node = { r: Region; group: THREE.Group; top: THREE.MeshLambertMaterial; base: THREE.Color; mesh: THREE.Mesh; fs: Factory[]; lift: number; small: number; h: number; up: THREE.Vector3; pos: THREE.Vector3; on: boolean };
+  type Node = { r: Region; group: THREE.Group; spot: THREE.Group; top: THREE.MeshLambertMaterial; base: THREE.Color; mesh: THREE.Mesh; fs: Factory[]; lift: number; small: number; h: number; up: THREE.Vector3; pos: THREE.Vector3; on: boolean };
   const nodes: Node[] = REGIONS.map((r) => {
     const group = new THREE.Group(); globe.add(group);
     const col = new THREE.Color(LANDS[data.own[r.id]]); // 평소엔 진짜 나라 색, 커서를 올리거나 종류를 고르면 술 색
@@ -214,14 +251,14 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
     const mesh = new THREE.Mesh(shapeGeo(data.regions[r.id], h), [top, side]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.id = r.id; group.add(mesh);
     group.add(outline(data.regions[r.id], h + 0.006, INK, 0.9));
     const spot = new THREE.Group(); stand(spot, r.at[0], r.at[1], R + h); group.add(spot); // 공장 자리 (위 = 지구 바깥쪽, 앞 = 남쪽)
-    const fs = r.types.map((t, i) => {
-      const f = buildFactory(t, r), two = r.types.length > 1;
+    const fs = r.types.map((_, i) => {
+      const f: Factory = { group: new THREE.Group(), made: false, smoke: [], smokeAt: null, pop: 0, vel: 0, delay: i * 0.14 }, two = r.types.length > 1; f.group.visible = false; // 조각은 처음 솟을 때 (buildFactory)
       // 공장이 둘이면 동서로 나란히. 일본은 북쪽으로 길어서 둘째 공장을 위로
       f.group.position.set(two ? (i ? 0.75 : -0.6) * r.size : 0, twoStep(r.id) ? 0.007 : 0, /* 지역 색 조각 두께만큼 위로 */ two && i ? (r.id === "japan" ? -0.55 : 0.25) * r.size : 0);
-      f.delay = i * 0.14; f.group.traverse((o) => { o.userData.id = r.id; }); spot.add(f.group); return f;
+      return f;
     });
     const up = at(r.at[0], r.at[1], 1);
-    return { r, group, top, base: col, mesh, fs, lift: 0, small: 1, h, up, pos: up.clone().multiplyScalar(R + h), on: true };
+    return { r, group, spot, top, base: col, mesh, fs, lift: 0, small: 1, h, up, pos: up.clone().multiplyScalar(R + h), on: true };
   });
   const byId = new Map(nodes.map((n) => [n.r.id, n]));
 
@@ -248,6 +285,7 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
     return { id: a.id, region: a.region, n, mesh, line, mat: mat2, color: a.color!, on: false };
   });
 
+  await breathe();
   // 루멕(서울) 작은 집
   const home = new THREE.Group(); put(home, box(0.26, 0.16, 0.2), "#f7f1e2", 0, 0.08, 0); put(home, roof(0.3, 0.12, 0.26), "#1c1a17", 0, 0.16, 0); stand(home, HOME.lon, HOME.lat, R + 0.095); globe.add(home);
   const homeUp = at(HOME.lon, HOME.lat, 1), euUp = at(EUROPE.lon, EUROPE.lat, 1);
@@ -255,7 +293,16 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
   // ── 구름 · 배 · 종이비행기 ──
   const sky2 = new THREE.Group(); globe.add(sky2); // 구름은 지구와 같이 돌면서 조금씩 더 흘러감
   const cloudMat = new THREE.MeshLambertMaterial({ color: "#fffdf7", transparent: true, opacity: 0.92 });
-  for (let i = 0; i < 9; i++) { const c = new THREE.Group(); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 - Math.abs(k - 1.5) * 0.07, 1), cloudMat); b.position.set((k - 1.5) * 0.32, Math.sin(k * 2) * 0.05, (k % 2) * 0.12); b.scale.y = 0.6; b.castShadow = true; c.add(b); } stand(c, i * 41 - 160, [-18, 8, -34, 62, -8, 18, -40, 12, -26][i], R + 1); sky2.add(c); }
+  { // 구름 9개(덩어리 4개씩)를 한 물건으로 합침 (2026-12-17 최적화: 그 전 = 36개를 그림자까지 매 장면 72번 따로 그림)
+    const pos = new Dots(), nor = new Dots(), c = new THREE.Object3D(), b = new THREE.Object3D(); c.add(b);
+    for (let i = 0; i < 9; i++) { stand(c, i * 41 - 160, [-18, 8, -34, 62, -8, 18, -40, 12, -26][i], R + 1); for (let k = 0; k < 4; k++) {
+      b.position.set((k - 1.5) * 0.32, Math.sin(k * 2) * 0.05, (k % 2) * 0.12); b.scale.y = 0.6; c.updateMatrixWorld(true);
+      const g = new THREE.IcosahedronGeometry(0.3 - Math.abs(k - 1.5) * 0.07, 1).applyMatrix4(b.matrixWorld), p = g.getAttribute("position"), n = g.getAttribute("normal");
+      for (let m = 0; m < p.count; m++) { pos.add(p.getX(m), p.getY(m), p.getZ(m)); nor.add(n.getX(m), n.getY(m), n.getZ(m)); }
+    } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(pos)); g.setAttribute("normal", attr(nor));
+    const clouds = new THREE.Mesh(g, cloudMat); clouds.castShadow = true; clouds.renderOrder = 1; sky2.add(clouds); // renderOrder 1 = 땅 테두리 선보다 나중에 (구름 아래로 선이 비치게)
+  }
   const boats: THREE.Group[] = [], boatAt: P[] = [[-42, 22], [78, -22], [-125, 8], [165, 12]]; // 대서양·인도양·태평양
   for (let i = 0; i < boatAt.length; i++) { const b = new THREE.Group(), in_ = new THREE.Group(); put(in_, box(0.34, 0.08, 0.14), "#8a5a3c", 0, 0.05, 0); const s = put(in_, new THREE.ConeGeometry(0.16, 0.34, 3), "#fffaf0", 0, 0.27, 0); s.scale.z = 0.25; b.add(in_); b.scale.setScalar(1.4); boats.push(b); globe.add(b); }
   const sail = (t: number) => boats.forEach((b, i) => { const a = t * 0.06 + i * 2.1; stand(b, boatAt[i][0] + Math.cos(a) * 7, boatAt[i][1] + Math.sin(a) * 6, R + 0.01 + Math.sin(t * 1.6 + i) * 0.015, a + Math.PI / 2); b.children[0].rotation.x = Math.sin(t * 1.4 + i) * 0.08; });
@@ -341,8 +388,8 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
   const ro = new ResizeObserver(size); ro.observe(canvas.parentElement!); size();
 
   // ── 매 장면 ──
-  const v3 = new THREE.Vector3(), u3 = new THREE.Vector3(), f3 = new THREE.Vector3(), s3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), tint = new THREE.Color(), now0 = performance.now();
-  let raf = 0, dead = false, last = now0;
+  const v3 = new THREE.Vector3(), u3 = new THREE.Vector3(), f3 = new THREE.Vector3(), s3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), tint = new THREE.Color();
+  let raf = 0, dead = false, now0 = performance.now(), last = now0;
   let pinBox = { right: 0, bottom: 0, top: 0 }; // 번호 핀이 들어갈 자리 (카드가 가리는 곳 빼고)
   const grow = (n: Node) => n.r.size * Math.max(0.8, Math.min(n.r.europe ? 1.35 : 1.8, view.h / 16)); // 멀리서 볼 땐 공장을 크게 (유럽은 나라가 붙어 있어서 조금만)
   const ease = (a: number, k: number, dt: number) => (opt.calm ? 1 : 1 - Math.exp(-dt * k) * a);
@@ -362,8 +409,8 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
     cam.position.set(0, (1 - n01) * 1.6 - Math.sin(tilt) * h, R + Math.cos(tilt) * h); cam.lookAt(0, -1.15 * (1 - n01), R * n01);
     // 가까이 볼 땐 정면 땅이 늘 화면(카드 빼고) 한가운데 오게 맞춤
     cam.clearViewOffset(); cam.updateMatrixWorld(); const fix = -v3.set(0, 0, R).project(cam).y * (H / 2) * THREE.MathUtils.smoothstep(22 - h, 0, 7);
-    cam.setViewOffset(W, H, view.ox, view.oy + fix, W, H); cam.updateMatrixWorld(); globe.updateMatrixWorld();
-    rim.scale.setScalar(1 - 0.006 * n01); // 가까이 가면 테두리 선은 숨김 (굵어 보여서)
+    cam.setViewOffset(W, H, view.ox, view.oy + fix, W, H); cam.updateMatrixWorld();
+    rim.scale.setScalar(RIM * (1 - 0.006 * n01)); // 가까이 가면 테두리 선은 숨김 (굵어 보여서)
     sky.position.set(0, 1 - 0.9 * n01, 0.5 + 0.5 * n01);
     const sh = Math.max(4, Math.min(13, h * 0.8)); sun.target.position.set(0, -1 * (1 - n01), R * n01); sun.position.set(-11, 13 - 22 * n01, 20).add(sun.target.position); const sc = sun.shadow.camera; if (Math.abs(sc.right - sh) > 0.3) { sc.left = -sh; sc.right = sh; sc.top = sh; sc.bottom = -sh; sc.near = 1; sc.far = 60; sc.updateProjectionMatrix(); }
     const isNear = h < 11.5; if (isNear !== near) { near = isNear; opt.onNear(near); if (near && (hover === "europe" || labelHover === "europe")) { labelHover = null; hover = ""; setHov(null); } }
@@ -381,8 +428,11 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
         const show = active && (!filter || n.r.types[i] === filter || !n.r.types.includes(filter));
         if (show) f.delay = Math.max(0, f.delay - dt); else f.delay = i * 0.14;
         const goal = show && f.delay <= 0 ? 1 : 0;
+        if (goal && !f.made) buildFactory(f, n.r.types[i], n.r);
         if (opt.calm) f.pop = goal; else { f.vel += (goal - f.pop) * 150 * dt; f.vel *= Math.exp(-dt * (goal ? 9.5 : 17)); f.pop = Math.max(0, f.pop + f.vel * dt); }
-        f.group.visible = f.pop > 0.01 && n.small > 0.03; const s = Math.max(0.0001, f.pop * grow(n) * n.small), w = 2 - Math.min(1.25, Math.max(0.75, f.pop)); f.group.scale.set(s * w, s, s * w);
+        const vis = f.pop > 0.01 && n.small > 0.03; if (vis !== f.group.visible) { f.group.visible = vis; if (vis) n.spot.add(f.group); else n.spot.remove(f.group); } // 안 보이는 공장은 지구본에서 떼어 둠 (2026-12-17 최적화)
+        if (!vis) return;
+        const s = Math.max(0.0001, f.pop * grow(n) * n.small), w = 2 - Math.min(1.25, Math.max(0.75, f.pop)); f.group.scale.set(s * w, s, s * w);
         f.smoke.forEach((m, j) => { const q = (t * 0.35 + j / 4) % 1; m.position.set(f.smokeAt!.x + Math.sin(q * 5 + j) * 0.06, f.smokeAt!.y + q * 0.8, f.smokeAt!.z); m.scale.setScalar(0.5 + q * 1.3); (m.material as THREE.MeshLambertMaterial).opacity = opt.calm ? 0.5 * (1 - j / 4) : f.pop > 0.6 ? Math.sin(q * Math.PI) * 0.8 : 0; });
       });
     }
@@ -464,7 +514,19 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
       }
     }
   };
-  frame();
+  // 안 움직이는 것은 자리를 굳히고, 움직이는 것만 매 장면 자리 계산
+  still(base); still(globe);
+  for (const o of [globe, waves, sky2, plane, ...boats, ...boats.map((b) => b.children[0]), ...nodes.map((n) => n.group), ...calls.flatMap((q) => (q.g ? [q.g] : []))]) o.matrixAutoUpdate = true;
+
+  // 그래픽 프로그램(셰이더)을 뒤에서 준비한 다음 첫 장면 (2026-12-17 최적화: 그 전엔 첫 장면을 그리며 준비해서 그동안 화면이 멈췄음)
+  let compiled = false;
+  const begin = () => { compiled = true; if (dead) return; now0 = last = lastAct = performance.now(); frame(); opt.onReady(); };
+  const compiling = renderer.compileAsync(scene, cam).then(begin, begin);
+  // 다 쓴 것 치우기 (떼어 둔 공장까지)
+  const free = () => {
+    for (const root of [scene, ...nodes.flatMap((n) => n.fs.map((f) => f.group))]) root.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mm = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => x.dispose()); });
+    mats.clear(); renderer.dispose();
+  };
 
   return {
     setFilter(f) { filter = f; for (const n of nodes) n.on = !f || n.r.types.includes(f); },
@@ -480,12 +542,12 @@ export function createScene(canvas: HTMLCanvasElement, data: MapData, opt: {
     },
     zoom(f) { lastAct = performance.now(); want.h *= f; clampWant(); },
     world() { lastAct = performance.now(); homeView(); },
+    refit() { inset(); if (!sel) clampWant(); },
     europe() { lastAct = performance.now(); goTo(5, 48, W / H < 1 ? 11.2 : 7.4); },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect();
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); canvas.removeEventListener("pointercancel", up); canvas.removeEventListener("pointerleave", leave); canvas.removeEventListener("wheel", wheel);
-      scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mm = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => x.dispose()); });
-      mats.clear(); renderer.dispose();
+      if (compiled) free(); else compiling.then(free); // 준비하는 중에 닫으면 준비가 끝난 뒤 치움 (도중에 치우면 오류)
     },
   };
 }

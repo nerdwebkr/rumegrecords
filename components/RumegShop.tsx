@@ -27,6 +27,8 @@ const asView = (v: unknown): View => (VIEWS.includes(v as View) ? (v as View) : 
 //   ⚠ 실제 축구 선수 등 남의 얼굴이 나오는 사진은 넣지 않기 (초상권)
 const TEAM_PHOTO = "/images/shop/team.webp"; // 2026-12-02 사장님 팀 사진에 11명 얼굴을 사장님 셀카로 바꿈 (art/shop/team_face.js)
 
+export const WARM = [TEAM_PHOTO]; // 라운지에서 미리 받을 그림 (page.tsx warmScreen)
+
 const CART_KEY = "rumegCart"; // 카트를 브라우저에 기억하는 키 (새로고침해도 카트 그대로)
 
 // 임시 그림: 반팔 (사진 오기 전까지)

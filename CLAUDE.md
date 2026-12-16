@@ -20,15 +20,16 @@
 - Cloudflare Workers via @opennextjs/cloudflare, `npm run deploy`(wrangler login 먼저). 무료·상업용 OK·콜드스타트 없음. Vercel Hobby는 비상업용 약관이라 안 씀.
 - 주소: https://rumegrecords.com (+ www, 2026-12-01 가비아 도메인 → 네임서버 Cloudflare, wrangler.jsonc `routes` custom_domain) · 예전 workers.dev 주소는 끔(`workers_dev: false`, 2026-12-01) (Worker 이름 `rumeg`)
 - ⚠ 여기서 바로 하면 `.open-next/assets` 가 잠겨 EPERM → OneDrive 밖 임시 폴더에 robocopy(`/XD .open-next .next .git art .wrangler`)해서 거기서 `npm run deploy` (그 폴더 node_modules 가 윈도우 임시 정리로 깨지면 "Cannot find module" → 그 폴더에서만 node_modules 지우고 `npm ci`, 2026-12-05)
-- 마지막 배포 = 2026-12-14 `b65a1d4f-bf6b-4883-949a-8a1915b63d01` (김명진 사진 위 자름 + 최적화 13차) (예전 것 = docs/history.md)
-- 사이트만 그때로 되돌리기: `npx wrangler rollback b65a1d4f-bf6b-4883-949a-8a1915b63d01 --name rumeg` (그 직전 = f3dbd280-d3a6-43a7-81be-8e3e2ecfe5ff)
+- 마지막 배포 = 2026-12-17 `f6fffee3-343f-4e49-9446-eea6d3836c4c` (속도 17차 = 지구본·화면 열기·랜딩) (예전 것 = docs/history.md)
+- 배포는 꼭 `npm run deploy` 로 (빌드 + `scripts/static-home.mjs` = 첫 화면 글을 파일로 두기 + 올리기. wrangler 만 따로 쓰면 이게 빠져 첫 화면이 다시 느려짐)
+- 사이트만 그때로 되돌리기: `npx wrangler rollback f6fffee3-343f-4e49-9446-eea6d3836c4c --name rumeg` (속도 17차 하기 전 = b65a1d4f-bf6b-4883-949a-8a1915b63d01)
 
 ## 꼭 지킬 규칙
-- 새 전체 화면 = page.tsx `SCREEN_HASH` · `app/layout.tsx` 첫 스크립트 · `globals.css` `data-screen` 세 곳 맞추기. 안쪽 단계가 있으면 `lib/nav.ts`(뒤로가기)·`lib/keep.ts`(새로고침) 방식으로
+- 새 전체 화면 = page.tsx `SCREEN_HASH` · `app/layout.tsx` 첫 스크립트 · `globals.css` `data-screen` 세 곳 맞추기. 안쪽 단계가 있으면 `lib/nav.ts`(뒤로가기)·`lib/keep.ts`(새로고침) 방식으로. 불러오기 = `lib/screen.tsx` `screen()`(next/dynamic 은 0.3초 늦게 뜸) + page.tsx `WARM_SCREENS`(미리 받기)
 - `history.replaceState` 할 때 `history.state` 를 꼭 넘기기 (null 이면 ← 버튼이 고장)
 - 자동 생성 파일(`components/xmasPieces.ts`·`public/data/drinkmap.json`·`components/posterSizes.ts`) 직접 고치지 말기 → `art/xmas.js`·`art/drinkmap/make.js`·`art/whisky/posters.js` 로 다시 만들기
-- 그림 파일을 같은 이름으로 바꾸면 주소 뒤 `?v=` 올리기 (브라우저가 하루 기억). 장식 = Xmas.tsx, 로고 = BarMenu.tsx `LOGO`, 지구본 지도 = WorldMap.tsx `MAP_V`. 랜딩 = LandingRide.tsx `V` + `art/landing_small.js`(폰용 작은 그림). 라운지·바 그림은 `art/to_webp.js` 로 webp
-- 글꼴은 `app/fonts/` 파일로만 (next/font/google 안 씀). 그림 목록 이름·설명에 새 글자를 쓰면 `art/font_subset.js` 로 글꼴 다시 만들기. 술 메뉴·기사 글(Pretendard)은 사이트에서 쓰는 한글만 남김 → 새 한글을 쓰면 `art/font_subset.js` 맨 위 `used` 두 줄 다시. 편지·봉투 그림을 바꾸면 `art/letters/thumbs.js`(벽용 작은 그림)도
+- 그림 파일을 같은 이름으로 바꾸면 주소 뒤 `?v=` 올리기 (브라우저가 하루 기억). 장식 = Xmas.tsx, 로고 = BarMenu.tsx `LOGO`, 지구본 지도 = globeData.ts `MAP_V`. 랜딩 = LandingRide.tsx `V` + `art/landing_small.js`(폰용 작은 그림). 라운지·바 그림은 `art/to_webp.js` 로 webp
+- 글꼴은 `app/fonts/` 파일로만 (next/font/google 안 씀). 그림 목록 이름·설명에 새 글자를 쓰면 `art/font_subset.js` 로 글꼴 다시 만들기. 술 메뉴·기사 글(Pretendard·나눔명조)은 사이트에서 쓰는 한글만 남김 → 새 한글을 쓰면 `art/font_subset.js` 맨 위 `used` 세 줄 다시. 편지·봉투 그림을 바꾸면 `art/letters/thumbs.js`(벽용 작은 그림)도
 - 바 그림 자리를 바꾸면 Snow.tsx `WINDOW` 도 다시 재기. 그림 자리 = `app/main/objs.ts`
 - 새 술 = 메뉴 데이터(whiskyData.ts·barMenusData.ts) + 질문지 WhiskyQuiz.tsx `KINDS` 의 그 종류 `taste` (+ 위스키는 지구본 `pins`). 새 달 = monthData.ts `MONTHS` 맨 앞 + LP 는 턴테이블 곡 `components/lpSides.ts` (+ lps.json pick 표시)
 - 크리스마스 끝나면 `components/xmasOn.ts` `XMAS_ON = false` (장식 + 선물 상자 이스터에그)
